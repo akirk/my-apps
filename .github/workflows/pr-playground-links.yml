@@ -1,0 +1,92 @@
+name: PR Playground links
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: playground-links-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  update-pr-description:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      # Treat PR files as JSON data only. Never check out or execute PR code.
+      - name: Add Playground links to PR description
+        uses: actions/github-script@v9
+        env:
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        with:
+          script: |
+            const [headOwner, headName] = process.env.HEAD_REPO.split('/');
+            const headSha = process.env.HEAD_SHA;
+            const upstreamUrl = `https://github.com/${context.repo.owner}/${context.repo.repo}`;
+            const headUrl = `https://github.com/${process.env.HEAD_REPO}`;
+
+            const readBlueprint = async (path) => {
+              const { data } = await github.rest.repos.getContent({
+                owner: headOwner, repo: headName, path, ref: headSha,
+              });
+              if (Array.isArray(data) || data.type !== 'file' || !data.content) {
+                throw new Error(`${path} is not a file`);
+              }
+              return JSON.parse(Buffer.from(data.content, data.encoding || 'base64').toString('utf8'));
+            };
+
+            const previewBlueprint = (blueprint) => {
+              const copy = JSON.parse(JSON.stringify(blueprint));
+              for (const step of copy.steps || []) {
+                const plugin = step.pluginData || {};
+                if (step.step === 'installPlugin' && plugin.resource === 'git:directory' &&
+                    plugin.url === upstreamUrl && !plugin.path) {
+                  plugin.url = headUrl;
+                  plugin.ref = headSha;
+                  plugin.refType = 'commit';
+                }
+              }
+              delete copy.$schema;
+              delete copy.meta;
+              return copy;
+            };
+
+            const link = (label, blueprint) => {
+              const dataUrl = `data:application/json;base64,${Buffer.from(JSON.stringify(previewBlueprint(blueprint))).toString('base64')}`;
+              return `[${label}](https://playground.wordpress.net/?blueprint-url=${encodeURIComponent(dataUrl)})`;
+            };
+            const links = [link('Try this PR', await readBlueprint('blueprint.json'))];
+            for (const [file, label] of [
+              ['blueprint-install.json', 'Install in an existing Playground'],
+              ['demo.json', 'Try with demo data'],
+            ]) {
+              try {
+                links.push(link(label, await readBlueprint(file)));
+              } catch (error) {
+                if (error.status !== 404) throw error;
+              }
+            }
+
+            const { owner, repo } = context.repo;
+            const pull_number = context.issue.number;
+            // Read the latest body so an intervening user edit is preserved.
+            const { data: pull } = await github.rest.pulls.get({ owner, repo, pull_number });
+            const marker = /<!-- (?:[a-z0-9-]+-)?playground-link:start -->[\s\S]*?<!-- (?:[a-z0-9-]+-)?playground-link:end -->/g;
+            const prose = (pull.body || '').replace(marker, '').replace(/\n{3,}/g, '\n\n').trim();
+            const section = [
+              '<!-- playground-link:start -->',
+              '## WordPress Playground',
+              '',
+              `Test this PR in WordPress Playground: ${links.join(' · ')}`,
+              '<!-- playground-link:end -->',
+            ].join('\n');
+            const body = [prose, section].filter(Boolean).join('\n\n');
+            if (body !== pull.body) {
+              await github.rest.pulls.update({ owner, repo, pull_number, body });
+            }

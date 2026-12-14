@@ -3,7 +3,7 @@
 - Contributors: akirk
 - Tags: wpapps, app-launcher
 - Requires at least: 5.9
-- Tested up to: 7.1
+- Tested up to: 7.2
 - License: GPL-2.0-or-later
 - Stable tag: 2.1.4
 

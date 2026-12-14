@@ -670,12 +670,23 @@ class My_Apps {
 		return sprintf( '#%02x%02x%02x', $channels[0], $channels[1], $channels[2] );
 	}
 
+	/**
+	 * Hide duplicate WpApp pins on the launcher while preserving other filters.
+	 *
+	 * @param bool $show_pins Whether WpApp desktop pins should be displayed.
+	 * @return bool Whether pins should be displayed on this request.
+	 */
+	public function show_wp_app_desktop_pins( $show_pins ) {
+		return ! is_admin() && get_query_var( 'my_apps' ) ? false : $show_pins;
+	}
+
 	public function __construct() {
 		add_action( 'init', array( $this, 'load_textdomain' ), 0 );
 		add_action( 'init', array( $this, 'my_apps_endpoint' ) );
 		add_action( 'template_redirect', array( $this, 'redirect_root_to_my_apps' ) );
 		add_filter( 'query_vars', array( $this, 'my_apps_query_vars' ) );
 		add_filter( 'template_include', array( $this, 'my_apps_template' ) );
+		add_filter( 'wp_app_show_desktop_pins', array( $this, 'show_wp_app_desktop_pins' ) );
 		add_action( 'wp_head', array( $this, 'admin_bar_css' ), 50 );
 		add_action( 'admin_head', array( $this, 'admin_bar_css' ), 50 );
 		add_action( 'admin_bar_menu', array( $this, 'admin_bar_menu' ), 1 );

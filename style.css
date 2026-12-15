@@ -4175,14 +4175,11 @@ body.my-apps-app-store-embedded .app-store-main-header .modal-close {
 }
 
 .apps-container.searching ~ #launcher-widgets,
-.widget-picker:not(:has(label:not([hidden]))),
-body:not(.edit-mode) .widget-picker,
 .launcher-widgets [hidden],
 .widget-grid > div:not(:has(article)) {
 	display: none;
 }
 
-.widget-picker,
 .launcher-widget {
 	background: var(--ma-bg);
 	color: var(--ma-fg);
@@ -4193,15 +4190,43 @@ body:not(.edit-mode) .widget-picker,
 	min-width: 0;
 }
 
+#widget-popup {
+	position: absolute;
+	inset: 94px auto auto 20px;
+	margin: 0;
+	padding: 0;
+	width: min(340px, 100vw - 40px);
+	max-height: min(400px, 100dvh - 128px);
+	overflow: auto;
+	overscroll-behavior: contain;
+	border: 0;
+	border-radius: 12px;
+	background: var(--ma-bg);
+	color: var(--ma-fg);
+	box-shadow: 0 4px 20px rgb(0 0 0 / 25%);
+}
+
+@media (max-width: 782px) {
+	#widget-popup {
+		top: 110px;
+	}
+}
+
 .widget-picker {
-	margin: 28px 0 0;
+	border: 0;
+	margin: 0;
+	padding: 0;
+	min-width: 0;
 }
 
 .widget-picker legend {
 	float: left;
+	box-sizing: border-box;
 	width: 100%;
 	font-weight: 600;
-	margin-bottom: 8px;
+	font-size: 14px;
+	padding: 14px 16px;
+	border-bottom: 1px solid var(--ma-border);
 }
 
 .widget-picker label {
@@ -4209,13 +4234,25 @@ body:not(.edit-mode) .widget-picker,
 	display: flex;
 	align-items: center;
 	gap: 10px;
-	padding-block: 9px;
+	padding: 12px 16px;
 	cursor: pointer;
+	color: inherit;
+	font-family: inherit;
+	line-height: 1.4;
+	font-size: 14px;
+	text-transform: none;
+	letter-spacing: normal;
+	overflow-wrap: anywhere;
+}
+
+.widget-picker label:hover {
+	background: var(--ma-hover-bg);
 }
 
 .widget-picker small {
 	margin-inline-start: auto;
 	color: var(--ma-fg-secondary);
+	text-align: end;
 }
 
 .widget-grid {
@@ -4234,6 +4271,8 @@ body:not(.edit-mode) .widget-picker,
 }
 
 .launcher-widget {
+	position: relative;
+	isolation: isolate;
 	background: color-mix(in srgb, var(--ma-bg) 84%, transparent);
 	border-color: color-mix(in srgb, var(--ma-border) 55%, transparent);
 	-webkit-backdrop-filter: blur(16px);
@@ -4243,6 +4282,17 @@ body:not(.edit-mode) .widget-picker,
 	font-size: 15px;
 	line-height: 1.45;
 	overflow-wrap: anywhere;
+}
+
+.launcher-widget::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	border-radius: inherit;
+	background: var(--widget-tint, transparent);
+	opacity: 0.34;
+	pointer-events: none;
 }
 
 .launcher-widget a {
@@ -4302,7 +4352,7 @@ body:not(.edit-mode) .widget-picker,
 	display: none;
 }
 
-.edit-mode .widget-grid.can-reorder .widget-controls {
+.edit-mode .widget-controls {
 	display: flex;
 	justify-content: flex-end;
 	margin: -10px -8px 0 0;
@@ -4344,4 +4394,69 @@ body:not(.edit-mode) .widget-picker,
 
 .edit-mode .launcher-widget a {
 	pointer-events: none;
+}
+
+/* The icon grid and the two widget columns share a row. The centre stays
+   transparent to clicks and drags meant for the icons. */
+.launcher-content.has-widget-sides {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	align-items: start;
+}
+
+.has-widget-sides .apps-container {
+	grid-area: 1 / 1;
+	width: 100%;
+}
+
+.has-widget-sides #launcher-widgets,
+.has-widget-sides .launcher-widgets {
+	display: contents;
+}
+
+.has-widget-sides .widget-grid {
+	grid-area: 1 / 1;
+	margin-top: 20px;
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 340px));
+	column-gap: var(--widget-centre);
+	justify-content: center;
+	align-items: start;
+	pointer-events: none;
+}
+
+.has-widget-sides .widget-grid > div {
+	pointer-events: auto;
+}
+
+.launcher-widget .widget-when {
+	display: block;
+	color: var(--ma-fg-secondary);
+	font-size: 12px;
+}
+
+.widget-grid:not(.can-reorder) .widget-controls :is([data-move], .widget-grip) {
+	display: none;
+}
+
+.widget-controls .widget-color {
+	width: 32px;
+	height: 32px;
+	border: 0;
+	padding: 2px;
+	align-self: center;
+	background: transparent;
+	cursor: pointer;
+}
+
+.widget-controls .widget-color-reset {
+	margin-inline-end: auto;
+}
+
+.launcher-widget :is(.widget-label, .widget-when) {
+	color: var(--ma-fg);
+}
+
+.launcher-widget .widget-row {
+	border-color: color-mix(in srgb, currentColor 18%, transparent);
 }

@@ -4156,6 +4156,15 @@
 		});
 	}
 
+	function positionWidgets() {
+		if (!container || !widgetArea) return;
+		var content = container.parentElement;
+		var centre = container.offsetWidth + 32;
+		var fits = container.classList.contains('layout-grid') && content.clientWidth >= centre + 2 * 260;
+		content.classList.toggle('has-widget-sides', fits);
+		if (fits) content.style.setProperty('--widget-centre', centre + 'px');
+	}
+
 	function visibleWidgets(grid) {
 		return Array.from(grid.children).filter(function(slot) {
 			return !slot.hidden && slot.querySelector('article');
@@ -4168,6 +4177,10 @@
 		var cards = visibleWidgets(grid);
 		grid.classList.toggle('can-reorder', cards.length > 1);
 		cards.forEach(function(card, index) {
+			var color = card.querySelector('.widget-color');
+			var iconColor = card.dataset.background.match(/#[0-9a-f]{6}/i);
+			color.value = card.dataset.color || (iconColor ? iconColor[0] : '#808080');
+			card.querySelector('.widget-color-reset').disabled = !card.dataset.color;
 			card.querySelector('[data-move="-1"]').disabled = index === 0;
 			card.querySelector('[data-move="1"]').disabled = index === cards.length - 1;
 		});
@@ -4197,9 +4210,35 @@
 				grid.inert = false;
 				updateWidgetControls();
 				if (button && isEditMode && document.activeElement === document.body) {
-					var target = button.disabled ? button.parentNode.querySelector('button:enabled') : button;
+					var target = button.disabled ? button.parentNode.querySelector('[data-move]:enabled') : button;
 					if (target) target.focus({ preventScroll: true });
 				}
+			});
+	}
+
+	function saveWidgetColor(slot, color) {
+		var form = new FormData();
+		form.append('action', 'my_apps_widget_color');
+		form.append('nonce', myAppsConfig.nonce);
+		form.append('widget', slot.dataset.widgetId);
+		form.append('color', color);
+		slot.style.setProperty('--widget-tint', color || slot.dataset.background);
+		slot.querySelector('.widget-color').disabled = true;
+		slot.querySelector('.widget-color-reset').disabled = true;
+		fetch(myAppsConfig.ajaxUrl, { method: 'POST', body: form })
+			.then(function(response) { return response.json(); })
+			.then(function(result) {
+				if (!result.success) throw new Error();
+				slot.dataset.color = color;
+			})
+			.catch(function() {
+				slot.style.setProperty('--widget-tint', slot.dataset.color || slot.dataset.background);
+				showToast(__( 'Could not save your widget color.', 'my-apps' ), { type: 'error' });
+			})
+			.finally(function() {
+				var input = slot.querySelector('.widget-color');
+				if (input) input.disabled = false;
+				updateWidgetControls();
 			});
 	}
 
@@ -4220,7 +4259,20 @@
 				if (event.oldIndex !== event.newIndex) saveWidgetOrder(grid, previous);
 			}
 		});
+		grid.addEventListener('input', function(event) {
+			if (!event.target.matches('.widget-color')) return;
+			event.target.closest('[data-widget-id]').style.setProperty('--widget-tint', event.target.value);
+		});
+		grid.addEventListener('change', function(event) {
+			if (event.target.matches('.widget-color')) {
+				saveWidgetColor(event.target.closest('[data-widget-id]'), event.target.value);
+			}
+		});
 		grid.addEventListener('click', function(event) {
+			if (event.target.closest('.widget-color-reset')) {
+				saveWidgetColor(event.target.closest('[data-widget-id]'), '');
+				return;
+			}
 			var button = event.target.closest('[data-move]');
 			if (!button || !isEditMode) return;
 			var card = button.closest('[data-widget-id]');
@@ -4763,6 +4815,15 @@
 
 		if (widgetArea) {
 			initWidgetSorting();
+			if (window.ResizeObserver) {
+				var observer = new ResizeObserver(function() {
+					requestAnimationFrame(positionWidgets);
+				});
+				observer.observe(container);
+				observer.observe(container.parentElement);
+			} else {
+				window.addEventListener('resize', positionWidgets);
+			}
 			widgetArea.addEventListener('change', function(event) {
 				var input = event.target;
 				var picker = input.closest('.widget-picker');
@@ -4781,7 +4842,10 @@
 					.then(function(result) {
 						if (!result.success) throw new Error();
 						slot.innerHTML = result.data;
-						if (input.checked) grid.appendChild(slot);
+						if (input.checked) {
+							if (input.value === 'my-apps-upcoming') grid.prepend(slot);
+							else grid.appendChild(slot);
+						}
 						updateWidgetControls();
 						if (input.checked && !result.data) showToast(picker.dataset.empty);
 					})
@@ -4886,6 +4950,8 @@
 
 		document.addEventListener('keydown', function(e) {
 			if (e.key === 'Escape') {
+				// Let the browser dismiss the widget popover without leaving edit mode.
+				if (widgetArea && widgetArea.querySelector('#widget-popup:popover-open')) return;
 				if (iconEditModal && iconEditModal.classList.contains('active')) {
 					closeIconEditModal();
 				} else if (feedbackModal && feedbackModal.classList.contains('active')) {
@@ -6308,6 +6374,10 @@
 			return;
 		}
 
+		if (widgetArea && typeof data.widgets_html === 'string') {
+			widgetArea.innerHTML = data.widgets_html;
+			initWidgetSorting();
+		}
 		var apps = appsFromCustomizationPayload(data);
 		myAppsConfig.appUrls = apps.map(function(app) {
 			return normalizeAppUrl(app.url);
@@ -6705,9 +6775,10 @@
 		var addButton = container.querySelector('.add-app-btn');
 
 		apps.forEach(updatePinState);
+		positionWidgets();
 		var visibleSlugs = new Set(apps.map(function(app) { return app.dataset.slug; }));
 		document.querySelectorAll('[data-widget-app]').forEach(function(element) {
-			element.hidden = !visibleSlugs.has(element.dataset.widgetApp);
+			element.hidden = !!element.dataset.widgetApp && !visibleSlugs.has(element.dataset.widgetApp);
 		});
 		updateWidgetControls();
 
@@ -6989,6 +7060,8 @@
 	}
 
 	function exitEditMode() {
+		var popup = document.getElementById('widget-popup');
+		if (popup && popup.hidePopover) popup.hidePopover();
 		isEditMode = false;
 		body.classList.remove('edit-mode');
 		sortable.option('disabled', true);
@@ -7616,6 +7689,14 @@
 		fetch(myAppsConfig.ajaxUrl, {
 			method: 'POST',
 			body: formData
+		}).then(function(response) { return response.json(); }).then(function(result) {
+			var slot = document.getElementById('widget-my-apps-upcoming');
+			if (slot && result.success && result.data && typeof result.data.upcoming === 'string') {
+				slot.innerHTML = result.data.upcoming;
+				updateWidgetControls();
+			}
+		}).catch(function() {
+			showToast(__( 'Could not hide the app. Reload to try again.', 'my-apps' ), { type: 'error' });
 		});
 	}
 

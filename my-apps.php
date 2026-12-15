@@ -27,6 +27,7 @@ require_once __DIR__ . '/default-apps.php';
 require_once __DIR__ . '/class-launcher-widgets.php';
 
 add_action( 'wp_ajax_my_apps_toggle_widget', array( Launcher_Widgets::class, 'ajax_toggle' ) );
+add_action( 'wp_ajax_my_apps_widget_color', array( Launcher_Widgets::class, 'ajax_color' ) );
 add_action( 'wp_ajax_my_apps_order_widgets', array( Launcher_Widgets::class, 'ajax_order' ) );
 
 register_activation_hook( __FILE__, __NAMESPACE__ . '\seed_default_apps' );

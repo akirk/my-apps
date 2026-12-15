@@ -117,6 +117,9 @@ $is_app_store = isset( $_GET['app-store'] ) || '' !== My_Apps::requested_app_sto
 			<span class="hidden-count"><?php echo count( $hidden_apps ); ?></span>
 			<?php endif; ?>
 		</button>
+		<button type="button" class="toolbar-btn widgets-btn edit-only" popovertarget="widget-popup" title="<?php esc_attr_e( 'Widgets', 'my-apps' ); ?>" aria-label="<?php esc_attr_e( 'Widgets', 'my-apps' ); ?>">
+			<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="12" height="8" rx="2"/><rect x="16" y="3" width="6" height="8" rx="2"/><rect x="2" y="13" width="6" height="8" rx="2"/><rect x="10" y="13" width="12" height="8" rx="2"/></svg>
+		</button>
 	</div>
 
 	<div class="greeting" id="greeting"></div>
@@ -135,6 +138,7 @@ $is_app_store = isset( $_GET['app-store'] ) || '' !== My_Apps::requested_app_sto
 		<button type="button" class="launcher-search-clear" id="launcher-search-clear" aria-label="<?php esc_attr_e( 'Clear search', 'my-apps' ); ?>" hidden>&times;</button>
 	</div>
 
+	<div class="launcher-content">
 	<div class="apps-container" id="apps-container">
 		<?php
 		$pinned_apps = My_Apps::get_pinned_apps();
@@ -182,6 +186,7 @@ $is_app_store = isset( $_GET['app-store'] ) || '' !== My_Apps::requested_app_sto
 	<div class="launcher-search-empty" id="launcher-search-empty" hidden></div>
 	<div id="launcher-widgets">
 		<?php Launcher_Widgets::render_area( $apps ); ?>
+	</div>
 	</div>
 	<div class="wallpaper-hint" id="wallpaper-hint" hidden>
 		<span id="wallpaper-hint-text"><?php esc_html_e( 'Not feeling this?', 'my-apps' ); ?></span>

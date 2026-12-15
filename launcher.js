@@ -4165,6 +4165,27 @@
 		if (fits) content.style.setProperty('--widget-centre', centre + 'px');
 	}
 
+	// Keep the alternating DOM order for sorting and mobile. Each side can
+	// pack independently by spanning enough grid tracks for the card and gap.
+	var widgetSizes = window.ResizeObserver && new ResizeObserver(function(entries) {
+		requestAnimationFrame(function() {
+			entries.forEach(function(entry) {
+				var height = entry.contentRect.height;
+				if (height) entry.target.style.setProperty('--widget-rows', Math.ceil((height + 16) / 4));
+			});
+		});
+	});
+
+	function applyWidgetDisplay() {
+		var placement = widgetArea.querySelector('#widget-placement');
+		var fade = widgetArea.querySelector('#widget-fade');
+		if (!placement || !fade) return;
+		placement.value = displaySettings.widget_placement === 'edges' ? 'edges' : 'icons';
+		fade.checked = displaySettings.widget_fade === '1';
+		widgetArea.classList.toggle('widgets-at-edges', placement.value === 'edges');
+		widgetArea.classList.toggle('widgets-fade', fade.checked);
+	}
+
 	function visibleWidgets(grid) {
 		return Array.from(grid.children).filter(function(slot) {
 			return !slot.hidden && slot.querySelector('article');
@@ -4242,13 +4263,86 @@
 			});
 	}
 
+	function interactWithWidget(control) {
+		var slot = control.closest('[data-widget-id]');
+		if (slot.getAttribute('aria-busy') === 'true') return;
+		var setting = control.dataset.setting;
+		var icon = control.closest('.widget-app-icon');
+		function toggleIcon() {
+			var hidden = icon.classList.toggle('is-hidden');
+			control.title = hidden ? __( 'Show app icon', 'my-apps' ) : __( 'Hide app icon', 'my-apps' );
+			control.setAttribute('aria-label', control.title);
+			return !hidden;
+		}
+		var form = new FormData();
+		form.append('action', 'my_apps_widget_interact');
+		form.append('nonce', myAppsConfig.nonce);
+		form.append('widget', slot.dataset.widgetId);
+		if (icon) {
+			form.append('show_icon', toggleIcon() ? '1' : '0');
+		} else if (setting) {
+			form.append('setting', setting);
+			form.append('value', control.value);
+		} else {
+			form.append('operation', control.dataset.widgetAction);
+			form.append('current', control.closest('.widget-actions').dataset.current);
+		}
+		slot.setAttribute('aria-busy', 'true');
+		slot.querySelectorAll('.widget-icon-toggle, [data-setting], [data-widget-action]').forEach(function(el) {
+			el.disabled = true;
+		});
+		fetch(myAppsConfig.ajaxUrl, { method: 'POST', body: form })
+			.then(function(response) { return response.json(); })
+			.then(function(result) {
+				if (!result.success || (!icon && !result.data)) {
+					throw new Error(typeof result.data === 'string' ? result.data : '');
+				}
+				if (icon) return;
+				var template = document.createElement('template');
+				template.innerHTML = result.data;
+				var body = template.content.querySelector('.widget-body');
+				if (!body) throw new Error();
+				slot.querySelector('.widget-body').replaceWith(body);
+				if (setting) {
+					Array.from(control.options).forEach(function(option) {
+						option.defaultSelected = option.selected;
+					});
+					return;
+				}
+				var next = slot.querySelector('[data-widget-action="' + control.dataset.widgetAction + '"]');
+				if (next && document.activeElement === document.body) next.focus({ preventScroll: true });
+			})
+			.catch(function(error) {
+				if (icon) {
+					toggleIcon();
+				} else if (setting) {
+					Array.from(control.options).forEach(function(option) {
+						option.selected = option.defaultSelected;
+					});
+				}
+				showToast(error.message || __( 'Could not update this widget.', 'my-apps' ), { type: 'error' });
+			})
+			.finally(function() {
+				slot.removeAttribute('aria-busy');
+				slot.querySelectorAll('.widget-icon-toggle, [data-setting], [data-widget-action]').forEach(function(el) {
+					el.disabled = false;
+				});
+			});
+	}
+
 	function initWidgetSorting() {
+		if (widgetSizes) widgetSizes.disconnect();
+		applyWidgetDisplay();
 		if (widgetSortable) {
 			widgetSortable.destroy();
 			widgetSortable = null;
 		}
 		var grid = widgetArea.querySelector('.widget-grid');
 		if (!grid) return;
+		if (widgetSizes) {
+			grid.classList.add('independent-columns');
+			Array.from(grid.children).forEach(function(slot) { widgetSizes.observe(slot); });
+		}
 		var previous;
 		widgetSortable = new Sortable(grid, {
 			handle: '.widget-grip',
@@ -4264,11 +4358,30 @@
 			event.target.closest('[data-widget-id]').style.setProperty('--widget-tint', event.target.value);
 		});
 		grid.addEventListener('change', function(event) {
-			if (event.target.matches('.widget-color')) {
+			if (event.target.matches('[data-setting]')) {
+				interactWithWidget(event.target);
+			} else if (event.target.matches('.widget-color')) {
 				saveWidgetColor(event.target.closest('[data-widget-id]'), event.target.value);
 			}
 		});
 		grid.addEventListener('click', function(event) {
+			var cog = event.target.closest('.widget-cog');
+			if (cog && isEditMode) {
+				var settings = cog.closest('article').querySelector('.widget-settings');
+				settings.hidden = !settings.hidden;
+				cog.setAttribute('aria-expanded', String(!settings.hidden));
+				return;
+			}
+			var toggle = event.target.closest('.widget-icon-toggle');
+			if (toggle && isEditMode) {
+				interactWithWidget(toggle);
+				return;
+			}
+			var action = event.target.closest('[data-widget-action]');
+			if (action && !isEditMode) {
+				interactWithWidget(action);
+				return;
+			}
 			if (event.target.closest('.widget-color-reset')) {
 				saveWidgetColor(event.target.closest('[data-widget-id]'), '');
 				return;
@@ -4826,6 +4939,12 @@
 			}
 			widgetArea.addEventListener('change', function(event) {
 				var input = event.target;
+				if (input.id === 'widget-placement' || input.id === 'widget-fade') {
+					if (input.id === 'widget-placement') saveDisplay('widget_placement', input.value);
+					else saveDisplay('widget_fade', input.checked ? '1' : '0');
+					applyWidgetDisplay();
+					return;
+				}
 				var picker = input.closest('.widget-picker');
 				if (!picker) return;
 				var slot = document.getElementById('widget-' + input.value);
@@ -6513,7 +6632,7 @@
 		});
 	}
 
-	var DISPLAY_KEYS = ['layout', 'icon_size', 'spacing', 'grid_columns'];
+	var DISPLAY_KEYS = ['layout', 'icon_size', 'spacing', 'grid_columns', 'widget_placement', 'widget_fade'];
 
 	function loadDisplaySettings() {
 		var out = {};
@@ -6561,6 +6680,7 @@
 	function applyGridColumns(cols) {
 		if (!container) return;
 		container.style.setProperty('--grid-columns', cols);
+		positionWidgets();
 	}
 
 	function updateLayoutButtons() {
@@ -6584,11 +6704,13 @@
 	function applyAppSize(size) {
 		if (!container) return;
 		container.style.setProperty('--app-size', size + 'px');
+		positionWidgets();
 	}
 
 	function applySpacing(gap) {
 		if (!container) return;
 		container.style.setProperty('--app-gap', gap + 'px');
+		positionWidgets();
 	}
 
 	// ── Search launcher ──────────────────────────────────────
@@ -6982,6 +7104,8 @@
 					icon_size: localStorage.getItem('my_apps_icon_size') || '60',
 					spacing: localStorage.getItem('my_apps_spacing') || '16',
 					grid_columns: localStorage.getItem('my_apps_grid_columns') || '6',
+					widget_placement: displaySettings.widget_placement || 'icons',
+					widget_fade: displaySettings.widget_fade || '0',
 					custom_blueprints: localStorage.getItem(CUSTOM_BLUEPRINTS_KEY) || '{}'
 				};
 				var json = JSON.stringify(exportData, null, 2);
@@ -7062,6 +7186,12 @@
 	function exitEditMode() {
 		var popup = document.getElementById('widget-popup');
 		if (popup && popup.hidePopover) popup.hidePopover();
+		if (widgetArea) {
+			widgetArea.querySelectorAll('.widget-cog[aria-expanded="true"]').forEach(function(cog) {
+				cog.setAttribute('aria-expanded', 'false');
+				cog.closest('article').querySelector('.widget-settings').hidden = true;
+			});
+		}
 		isEditMode = false;
 		body.classList.remove('edit-mode');
 		sortable.option('disabled', true);
@@ -7689,14 +7819,6 @@
 		fetch(myAppsConfig.ajaxUrl, {
 			method: 'POST',
 			body: formData
-		}).then(function(response) { return response.json(); }).then(function(result) {
-			var slot = document.getElementById('widget-my-apps-upcoming');
-			if (slot && result.success && result.data && typeof result.data.upcoming === 'string') {
-				slot.innerHTML = result.data.upcoming;
-				updateWidgetControls();
-			}
-		}).catch(function() {
-			showToast(__( 'Could not hide the app. Reload to try again.', 'my-apps' ), { type: 'error' });
 		});
 	}
 
@@ -7709,6 +7831,14 @@
 		fetch(myAppsConfig.ajaxUrl, {
 			method: 'POST',
 			body: formData
+		}).then(function(response) { return response.json(); }).then(function(result) {
+			var slot = document.getElementById('widget-my-apps-upcoming');
+			if (slot && result.success && result.data && typeof result.data.upcoming === 'string') {
+				slot.innerHTML = result.data.upcoming;
+				updateWidgetControls();
+			}
+		}).catch(function() {
+			showToast(__( 'Could not hide the app. Reload to try again.', 'my-apps' ), { type: 'error' });
 		});
 	}
 

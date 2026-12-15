@@ -67,7 +67,7 @@ My Apps works out which plugin registered an app by tracing the filter callback 
 
 ### Home screen widgets
 
-Choose **Edit → Widgets** beside Hidden Apps and check the cards you want to show. Each widget starts with its app’s icon background as a translucent tint. Use the color swatch on a card to choose a custom tint and the undo button to restore the default. Drag a card by its move handle or use its arrows to change the order. In Grid mode the cards alternate between the left and right margins when both have room. Otherwise they appear below the icons and stack on narrow screens. Choices and order are saved per user on the current site. Widgets start off. Hiding an app hides its widgets and keeps your choices.
+Choose **Edit → Widgets** beside Hidden Apps and check the cards you want to show. Each widget starts with its app’s icon background as a translucent tint. Use the color swatch on a card to choose a custom tint and the undo button to restore the default. Click the app icon in Edit mode to hide it or click its faded version to restore it. The cog beside the color controls expands any settings the app provides. Drag a card by its move handle or use its arrows to change the order. In Grid mode the cards alternate between two independently stacked columns when both sides have room. In **Edit → Widgets**, choose **Beside icons** or **Outer edges**. Enable **Fade widgets until hover** to dim inactive cards on devices with a mouse. Keyboard focus also restores their opacity. These two display preferences are saved in this browser. When space is limited the cards appear below the icons and stack on narrow screens. Choices and order are saved per user on the current site. Widgets start off. Hiding an app hides its widgets and keeps your choices.
 
 An app can register multiple widgets with `my_apps_widgets`. Use a unique lowercase ID and the same app slug as in `my_apps_plugins`. For image icons without a declared background, the widget can supply an optional `icon_background` color or gradient. Check access during registration and only return content the current user can read.
 
@@ -96,6 +96,38 @@ My Apps calls the callback when the user enables the widget and on subsequent la
 - `feature` takes a `title` and `url`, with optional `text`, `image` URL and linked `items`.
 - `list` shows up to three `items`, each with a `title` and `url`.
 - `conversation` takes a `title`, `url`, `question` and `answer` for a conversation preview.
+
+### Widget settings and actions
+
+Add optional `settings` and `actions` to a widget definition. My Apps saves each user's choices on this site and passes them to the widget callback as an associative array. Each setting is a select field with a label, option keys and a default. Removed choices fall back to the default.
+
+    $widgets['reading-list-recent']['settings'] = array(
+        'scope' => array(
+            'label'   => 'Show',
+            'default' => 'unread',
+            'options' => array( 'unread' => 'Unread', 'all' => 'All articles' ),
+        ),
+    );
+    $widgets['reading-list-recent']['actions'] = array(
+        'another' => array(
+            'label'    => 'Another article',
+            'icon'     => 'dashicons-randomize',
+            'callback' => 'reading_list_another_article',
+        ),
+        'add' => array(
+            'label' => 'Add article',
+            'icon'  => 'dashicons-plus-alt2',
+            'url'   => home_url( '/reading-list/new' ),
+        ),
+    );
+
+Actions appear as icons beside the heading. The label supplies the tooltip and accessible name. Choose one target per action.
+
+- A `url` opens an app page.
+- A `callback` receives the saved settings and the previous card’s optional `current` value as a string. Treat it as untrusted input. Return fresh widget data including a new `current` identifier, or a `WP_Error` with a user-facing message to keep the current card.
+- An `ability` names a registered WordPress ability. The app supplies any `input` in the server-side definition. My Apps executes the ability as the current user, then calls the regular widget callback.
+
+Actions and setting changes refresh only the widget body over AJAX. Check permissions in callbacks. For an empty result, interactive widgets retain their controls and show a placeholder.
 
 ### Contributing to Upcoming
 
@@ -193,8 +225,8 @@ The new plugin's own activation or upgrade routine migrates the data; My Apps do
 When the WordPress Abilities API is available, My Apps registers a `my-apps` category with App Store search, What can I do? guide discovery, and launcher customization abilities:
 
 - `my-apps/get-all` returns the full launcher state, including grouped background metadata, visible apps in display order, and app customization metadata.
-- `my-apps/get-widgets` lists available widgets with their IDs, enabled state, one-based position (zero if disabled), app background and custom color. It does not load widget content.
-- `my-apps/set-widget` changes the current user's preferences for one widget. For example, `{"id":"my-apps-upcoming","enabled":true,"position":1,"color":"#4579d2"}` shows Upcoming first in blue. Pass an empty color to restore the default. Omit settings to leave them unchanged.
+- `my-apps/get-widgets` lists available widgets with their IDs, enabled state, one-based position (zero if disabled), app background, custom color, icon visibility, available fields and saved settings. It does not load widget content.
+- `my-apps/set-widget` changes the current user's preferences for one widget. For example, `{"id":"my-apps-upcoming","enabled":true,"position":1,"color":"#4579d2"}` shows Upcoming first in blue. Pass an empty color to restore the default. Use `{"id":"cook-recipe","show_icon":false,"settings":{"source":"planned"}}` to hide the icon and show today’s planned meal. Omitted preferences stay unchanged.
 - `my-apps/get-what-can-i-do` returns the default My Apps What can I do? guide catalog for questions like "what can I do?". It intentionally excludes browser-local custom blueprints and alternate App Store catalog sources; the backing catalog file remains `recipes.json`.
 - `my-apps/search-app-store` searches or browses the default My Apps App Store catalog, including curated installable apps and optional curated plugin recommendations. The optional `query_mode` defaults to `any` (OR across whitespace-separated terms); use `all` for AND or `phrase` for the previous literal phrase behavior. Matching uses case-insensitive substrings; Boolean operators in query text are not supported. App entries include a site-local `install_url` (`?myapps-i=<app-slug>`) for the assistant to link or navigate to; My Apps confirms installation or opens the installed app. For plugins, use `detail_url` for the installation UI. It intentionally excludes browser-local custom blueprints and alternate App Store catalog sources.
 - `my-apps/set-background` updates the launcher background using a preset slug, an image attachment ID, a remote image URL to sideload or use directly if sideloading fails, or a safe CSS color/gradient value.

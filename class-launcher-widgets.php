@@ -33,6 +33,8 @@ class Launcher_Widgets {
 		$available = array();
 		$available[ self::UPCOMING ] = array(
 			'app'             => '',
+			'id'              => self::UPCOMING,
+			'icon'            => array( 'icon_url' => My_Apps::icon_data_uri() ),
 			'icon_background' => 'linear-gradient(135deg, #818cf8, #4338ca)',
 			'name'            => __( 'Upcoming', 'my-apps' ),
 			'layout'          => 'list',
@@ -51,9 +53,150 @@ class Launcher_Widgets {
 			}
 			$app = $apps[ $widget['app'] ];
 			$widget['icon_background'] = $app['gradient'] ?? $app['icon_background'] ?? $widget['icon_background'] ?? '';
+			$widget['id'] = $id;
+			$widget['icon'] = $app;
+			$widget['settings'] = self::setting_fields( $widget['settings'] ?? array() );
+			$widget['actions'] = self::actions( $widget['actions'] ?? array() );
 			$available[ $id ] = $widget;
 		}
 		return $available;
+	}
+
+	/**
+	 * Normalize app-defined select fields against the user's saved choices.
+	 *
+	 * @param array $fields Field definitions.
+	 */
+	private static function setting_fields( $fields ) {
+		$valid = array();
+		foreach ( (array) $fields as $key => $field ) {
+			if ( ! is_string( $key ) || ! $key || sanitize_key( $key ) !== $key || ! is_array( $field )
+				|| ! is_string( $field['label'] ?? null ) || ! is_array( $field['options'] ?? null ) ) {
+				continue;
+			}
+			$options = array_filter( $field['options'], 'is_string' );
+			if ( ! $options ) {
+				continue;
+			}
+			$default = $field['default'] ?? null;
+			$valid[ $key ] = array(
+				'label'   => $field['label'],
+				'options' => $options,
+				'default' => is_string( $default ) && isset( $options[ $default ] ) ? $default : (string) key( $options ),
+			);
+		}
+		return $valid;
+	}
+
+	/**
+	 * Only expose actions with a single, registered target.
+	 *
+	 * @param array $actions App-declared actions.
+	 */
+	private static function actions( $actions ) {
+		$valid = array();
+		foreach ( (array) $actions as $key => $action ) {
+			if ( ! is_string( $key ) || ! $key || sanitize_key( $key ) !== $key || ! is_array( $action )
+				|| ! is_string( $action['label'] ?? null ) || '' === trim( $action['label'] )
+				|| 1 !== count( array_intersect( array_keys( $action ), array( 'url', 'callback', 'ability' ) ) ) ) {
+				continue;
+			}
+			if ( is_callable( $action['callback'] ?? null )
+				|| ( is_string( $action['url'] ?? null ) && esc_url( $action['url'] ) )
+				|| ( is_string( $action['ability'] ?? null ) && function_exists( 'wp_has_ability' ) && wp_has_ability( $action['ability'] ) ) ) {
+				if ( ! is_string( $action['icon'] ?? null ) || ! preg_match( '/^dashicons-[a-z0-9-]+$/D', $action['icon'] ) ) {
+					$action['icon'] = isset( $action['url'] ) ? 'dashicons-external' : 'dashicons-update';
+				}
+				$valid[ $key ] = $action;
+			}
+		}
+		return $valid;
+	}
+
+	/**
+	 * Ignore stale choices when an app removes a field or option.
+	 *
+	 * @param array $widget Widget definition.
+	 */
+	private static function settings( $widget ) {
+		if ( empty( $widget['settings'] ) ) {
+			return array();
+		}
+		$saved = get_user_option( 'my_apps_widget_settings_' . $widget['id'] );
+		$values = array();
+		foreach ( $widget['settings'] as $name => $field ) {
+			$value = $saved[ $name ] ?? null;
+			$values[ $name ] = is_string( $value ) && isset( $field['options'][ $value ] ) ? $value : $field['default'];
+		}
+		return $values;
+	}
+
+	/** Update a setting or run a registered action on one visible, enabled card. */
+	public static function ajax_interact() {
+		check_ajax_referer( 'my_apps_launcher', 'nonce' );
+		$id = isset( $_POST['widget'] ) ? sanitize_key( wp_unslash( $_POST['widget'] ) ) : '';
+		$widgets = self::available( My_Apps::get_apps() );
+		if ( ! isset( $widgets[ $id ] ) || ! in_array( $id, self::selected(), true ) ) {
+			wp_send_json_error();
+		}
+		$widget = $widgets[ $id ];
+		$current = '';
+		if ( isset( $_POST['show_icon'] ) ) {
+			$show = sanitize_key( wp_unslash( $_POST['show_icon'] ) );
+			if ( ! in_array( $show, array( '0', '1' ), true ) || is_wp_error(
+				self::update_widget(
+					array(
+						'id'        => $id,
+						'show_icon' => '1' === $show,
+					),
+					$widgets
+				)
+			) ) {
+				wp_send_json_error();
+			}
+			wp_send_json_success();
+		}
+		if ( isset( $_POST['setting'], $_POST['value'] ) ) {
+			$name = sanitize_key( wp_unslash( $_POST['setting'] ) );
+			$value = sanitize_text_field( wp_unslash( $_POST['value'] ) );
+			$result = self::update_widget(
+				array(
+					'id'       => $id,
+					'settings' => array( $name => $value ),
+				),
+				$widgets
+			);
+			if ( is_wp_error( $result ) ) {
+				wp_send_json_error();
+			}
+		} else {
+			$key = isset( $_POST['operation'] ) ? sanitize_key( wp_unslash( $_POST['operation'] ) ) : '';
+			$action = $widget['actions'][ $key ] ?? null;
+			if ( ! $action || isset( $action['url'] ) ) {
+				wp_send_json_error();
+			}
+			if ( isset( $action['ability'] ) ) {
+				$ability = wp_get_ability( $action['ability'] );
+				$result = $ability->execute( $action['input'] ?? null );
+				if ( is_wp_error( $result ) ) {
+					wp_send_json_error();
+				}
+			} else {
+				$widget['callback'] = $action['callback'];
+				$current = isset( $_POST['current'] ) ? sanitize_text_field( wp_unslash( $_POST['current'] ) ) : '';
+			}
+		}
+
+		ob_start();
+		$result = self::render( $widget, $current );
+		$html = ob_get_clean();
+		if ( is_wp_error( $result ) ) {
+			wp_send_json_error( wp_strip_all_tags( $result->get_error_message() ) );
+		}
+		if ( '' === $html ) {
+			wp_send_json_error();
+		}
+		wp_send_json_success( $html );
 	}
 
 	/**
@@ -151,9 +294,12 @@ class Launcher_Widgets {
 								'name'       => array( 'type' => 'string' ),
 								'app'        => array( 'type' => 'string' ),
 								'enabled'    => array( 'type' => 'boolean' ),
+								'show_icon'  => array( 'type' => 'boolean' ),
 								'position'   => array( 'type' => 'integer' ),
 								'color'      => array( 'type' => 'string' ),
 								'background' => array( 'type' => 'string' ),
+								'settings'   => array( 'type' => 'object' ),
+								'fields'     => array( 'type' => 'object' ),
 							),
 						),
 					),
@@ -187,13 +333,19 @@ class Launcher_Widgets {
 					'required'             => array( 'id' ),
 					'additionalProperties' => false,
 					'properties'           => array(
-						'id'       => array( 'type' => 'string' ),
-						'enabled'  => array( 'type' => 'boolean' ),
-						'position' => array(
+						'id'        => array( 'type' => 'string' ),
+						'enabled'   => array( 'type' => 'boolean' ),
+						'show_icon' => array( 'type' => 'boolean' ),
+						'settings'  => array(
+							'type'                 => 'object',
+							'description'          => __( 'Widget field names and option keys from get-widgets.', 'my-apps' ),
+							'additionalProperties' => array( 'type' => 'string' ),
+						),
+						'position'  => array(
 							'type'    => 'integer',
 							'minimum' => 1,
 						),
-						'color'    => array(
+						'color'     => array(
 							'type'    => 'string',
 							'pattern' => '^(#[a-fA-F0-9]{6})?$',
 						),
@@ -215,9 +367,12 @@ class Launcher_Widgets {
 				'name'       => $widget['name'],
 				'app'        => $widget['app'],
 				'enabled'    => isset( $positions[ $id ] ),
+				'show_icon'  => ! get_user_option( 'my_apps_widget_hide_icon_' . $id ),
 				'position'   => isset( $positions[ $id ] ) ? $positions[ $id ] + 1 : 0,
 				'color'      => (string) get_user_option( 'my_apps_widget_color_' . $id ),
 				'background' => $widget['icon_background'],
+				'fields'     => (object) ( $widget['settings'] ?? array() ),
+				'settings'   => (object) self::settings( $widget ),
 			);
 		}
 		return array( 'widgets' => $rows );
@@ -246,6 +401,15 @@ class Launcher_Widgets {
 		}
 		if ( array_key_exists( 'color', $input ) && ( ! is_string( $input['color'] ) || ! preg_match( '/^(#[a-fA-F0-9]{6})?$/D', $input['color'] ) ) ) {
 			return new \WP_Error( 'invalid_color', __( 'Invalid widget color.', 'my-apps' ) );
+		}
+		if ( isset( $input['settings'] ) ) {
+			$settings = self::settings( $widgets[ $id ] );
+			foreach ( $input['settings'] as $key => $value ) {
+				if ( ! is_string( $value ) || ! isset( $widgets[ $id ]['settings'][ $key ]['options'][ $value ] ) ) {
+					return new \WP_Error( 'invalid_widget_setting', __( 'Choose a valid widget setting.', 'my-apps' ) );
+				}
+				$settings[ $key ] = $value;
+			}
 		}
 		$ids = self::selected();
 		$updated = $ids;
@@ -281,6 +445,21 @@ class Launcher_Widgets {
 			if ( (string) get_user_option( $key ) !== $input['color'] ) {
 				return new \WP_Error( 'widget_color_failed', __( 'Could not save your widget color.', 'my-apps' ) );
 			}
+		}
+		if ( isset( $input['show_icon'] ) ) {
+			$key = 'my_apps_widget_hide_icon_' . $id;
+			if ( $input['show_icon'] ) {
+				delete_user_option( get_current_user_id(), $key );
+			} else {
+				update_user_option( get_current_user_id(), $key, 1 );
+			}
+			if ( (bool) get_user_option( $key ) === $input['show_icon'] ) {
+				return new \WP_Error( 'widget_icon_failed', __( 'Could not save your widget icon preference.', 'my-apps' ) );
+			}
+		}
+		if ( isset( $settings ) && self::settings( $widgets[ $id ] ) !== $settings
+			&& ! update_user_option( get_current_user_id(), 'my_apps_widget_settings_' . $id, $settings ) ) {
+			return new \WP_Error( 'widget_settings_failed', __( 'Could not save your widget settings.', 'my-apps' ) );
 		}
 		return true;
 	}
@@ -345,22 +524,33 @@ class Launcher_Widgets {
 	/**
 	 * Render an enabled widget. An empty result has no footprint on the launcher.
 	 *
-	 * @param array $widget Validated definition.
+	 * @param array  $widget  Validated definition.
+	 * @param string $current Untrusted current item ID for refresh callbacks.
 	 */
-	public static function render( $widget ) {
+	public static function render( $widget, $current = '' ) {
+		$settings = self::settings( $widget );
+		$actions = $widget['actions'] ?? array();
 		// Only the returned fields belong in the card, even if an app prints markup.
 		ob_start();
 		try {
-			$data = call_user_func( $widget['callback'] );
+			$data = call_user_func( $widget['callback'], $settings, $current );
 		} catch ( \Throwable $error ) {
 			return;
 		} finally {
 			ob_end_clean();
 		}
+		if ( is_wp_error( $data ) ) {
+			return $data;
+		}
+		if ( array() === $data && ( $actions || $settings ) ) {
+			$widget['layout'] = 'list';
+			$data['empty'] = __( 'Nothing to show yet.', 'my-apps' );
+		}
 		if ( ! is_array( $data ) ) {
 			return;
 		}
 
+		$current = is_scalar( $data['current'] ?? null ) ? (string) $data['current'] : '';
 		$items = array();
 		foreach ( (array) ( $data['items'] ?? array() ) as $item ) {
 			if ( is_array( $item ) && is_string( $item['title'] ?? null ) && '' !== trim( $item['title'] )
@@ -377,6 +567,8 @@ class Launcher_Widgets {
 		if ( 'list' === $widget['layout'] ? ( ! $items && '' === $data['empty'] ) : ( '' === $data['title'] || ! esc_url( $data['url'] ) ) ) {
 			return;
 		}
+		$show_icon = ! get_user_option( 'my_apps_widget_hide_icon_' . $widget['id'] );
+		$app = $widget['icon'];
 		include __DIR__ . '/templates/widget.php';
 	}
 }

@@ -21,6 +21,19 @@ defined( 'ABSPATH' ) || exit;
 				</label>
 			<?php endforeach; ?>
 		</fieldset>
+		<div class="widget-display">
+			<label>
+				<?php esc_html_e( 'Grid placement', 'my-apps' ); ?>
+				<select id="widget-placement">
+					<option value="icons"><?php esc_html_e( 'Beside icons', 'my-apps' ); ?></option>
+					<option value="edges"><?php esc_html_e( 'Outer edges', 'my-apps' ); ?></option>
+				</select>
+			</label>
+			<label>
+				<input type="checkbox" id="widget-fade">
+				<?php esc_html_e( 'Fade widgets until hover', 'my-apps' ); ?>
+			</label>
+		</div>
 	</div>
 	<div class="widget-grid" aria-live="polite" data-error="<?php esc_attr_e( 'Could not save your widget order.', 'my-apps' ); ?>">
 		<?php foreach ( $ordered_widgets as $widget_id => $widget ) : ?>

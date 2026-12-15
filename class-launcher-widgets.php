@@ -90,7 +90,7 @@ class Launcher_Widgets {
 		return $widget;
 	}
 
-	/** Add a copy next to its source, or permanently remove a user-created copy. */
+	/** Create another instance of an enabled app widget. */
 	public static function ajax_copy() {
 		check_ajax_referer( 'my_apps_launcher', 'nonce' );
 		$id = isset( $_POST['widget'] ) ? sanitize_key( wp_unslash( $_POST['widget'] ) ) : '';
@@ -105,22 +105,6 @@ class Launcher_Widgets {
 		$user = get_current_user_id();
 		$type = $widgets[ $id ]['type'];
 		$copies = self::copies();
-		if ( 'delete' === $operation && isset( $copies[ $type ][ $id ] ) ) {
-			$previous = $copies;
-			unset( $copies[ $type ][ $id ] );
-			if ( ! $copies[ $type ] ) {
-				unset( $copies[ $type ] );
-			}
-			if ( ! update_user_option( $user, self::COPIES, $copies ) ) {
-				wp_send_json_error();
-			}
-			if ( ! update_user_option( $user, self::OPTION, array_values( array_diff( $selected, array( $id ) ) ) ) ) {
-				update_user_option( $user, self::COPIES, $previous );
-				wp_send_json_error();
-			}
-			self::clear_preferences( $id );
-			wp_send_json_success();
-		}
 		if ( 'add' !== $operation ) {
 			wp_send_json_error();
 		}
@@ -156,7 +140,6 @@ class Launcher_Widgets {
 		wp_send_json_success(
 			array(
 				'id'    => $copy_id,
-				'name'  => $copy['name'],
 				'color' => $input['color'],
 				'html'  => $html,
 			)
@@ -646,7 +629,7 @@ class Launcher_Widgets {
 	}
 
 	/**
-	 * Render an enabled widget. An empty result has no footprint on the launcher.
+	 * Render an enabled widget. Empty cards remain removable in Edit mode.
 	 *
 	 * @param array  $widget  Validated definition.
 	 * @param string $current Untrusted current item ID for refresh callbacks.
@@ -666,7 +649,7 @@ class Launcher_Widgets {
 		if ( is_wp_error( $data ) ) {
 			return $data;
 		}
-		if ( array() === $data && ( $actions || $settings ) ) {
+		if ( array() === $data ) {
 			$widget['layout'] = 'list';
 			$data['empty'] = __( 'Nothing to show yet.', 'my-apps' );
 		}

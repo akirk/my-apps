@@ -534,8 +534,8 @@ body.my-apps-launcher .launcher-search .launcher-search-clear:hover {
 	margin-inline-start: 0.6em;
 }
 
-.launcher-content:not(:has(.widget-picker input)) + .wallpaper-hint #widget-hint,
-.launcher-content:has(.widget-picker input:checked) + .wallpaper-hint #widget-hint,
+.launcher-content:not(:has(.widget-add)) + .wallpaper-hint #widget-hint,
+.launcher-content:has([data-widget-id][data-enabled="1"]) + .wallpaper-hint #widget-hint,
 .wallpaper-hint[hidden] {
 	display: none;
 }
@@ -4274,30 +4274,51 @@ body.my-apps-app-store-embedded .app-store-main-header .modal-close {
 	border-bottom: 1px solid var(--ma-border);
 }
 
-.widget-picker label {
+.widget-choice {
 	clear: both;
 	display: flex;
 	align-items: center;
 	gap: 10px;
-	padding: 12px 16px;
-	cursor: pointer;
-	color: inherit;
-	font-family: inherit;
-	line-height: 1.4;
+	padding: 9px 16px;
 	font-size: 14px;
-	text-transform: none;
-	letter-spacing: normal;
+	line-height: 1.4;
 	overflow-wrap: anywhere;
 }
 
-.widget-picker label:hover {
-	background: var(--ma-hover-bg);
+.widget-choice small {
+	display: block;
+	color: var(--ma-fg-secondary);
 }
 
-.widget-picker small {
+.widget-count {
 	margin-inline-start: auto;
+	flex-shrink: 0;
 	color: var(--ma-fg-secondary);
-	text-align: end;
+	font-size: 13px;
+	font-variant-numeric: tabular-nums;
+}
+
+.widget-add {
+	flex-shrink: 0;
+	padding: 8px 14px;
+	border: 0;
+	border-radius: 20px;
+	background: var(--ma-hover-bg);
+	color: inherit;
+	font: inherit;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.widget-add:enabled:hover,
+.widget-add:focus-visible {
+	background: var(--ma-fg);
+	color: var(--ma-bg);
+}
+
+.widget-add:disabled {
+	opacity: 0.5;
+	cursor: default;
 }
 
 .widget-grid {
@@ -4615,45 +4636,6 @@ body:not(.edit-mode) .widget-app-icon.is-hidden,
 
 .edit-mode .widget-actions {
 	display: none;
-}
-
-.widget-copy-controls {
-	display: flex;
-	flex-wrap: wrap;
-	justify-content: space-between;
-	gap: 4px;
-	margin: 0 -6px 12px;
-}
-
-.widget-copy-controls button {
-	display: inline-flex;
-	align-items: center;
-	gap: 4px;
-	background: transparent;
-	color: inherit;
-	border: 0;
-	border-radius: 8px;
-	padding: 8px 6px;
-	font: inherit;
-	font-size: 13px;
-	cursor: pointer;
-}
-
-.widget-copy-controls button:hover,
-.widget-copy-controls button:focus-visible {
-	background: var(--ma-hover-bg);
-}
-
-.widget-copy-controls .dashicons {
-	font-size: 16px;
-	width: 16px;
-	height: 16px;
-}
-
-.widget-grid [aria-busy="true"] .widget-copy-controls,
-.launcher-widget:has(.widget-color:disabled) .widget-copy-controls {
-	opacity: 0.5;
-	pointer-events: none;
 }
 
 .widget-settings .widget-setting {

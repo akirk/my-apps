@@ -16,14 +16,14 @@ defined( 'ABSPATH' ) || exit;
 	<div class="widget-controls">
 		<input type="color" class="widget-color" aria-label="<?php echo esc_attr( sprintf( /* translators: %s: Widget name. */ __( 'Color for %s', 'my-apps' ), $widget['name'] ) ); ?>">
 		<button type="button" class="widget-color-reset" title="<?php esc_attr_e( 'Restore app color', 'my-apps' ); ?>" aria-label="<?php esc_attr_e( 'Restore app color', 'my-apps' ); ?>"><span class="dashicons dashicons-undo" aria-hidden="true"></span></button>
-		<?php if ( $widget['app'] ) : ?>
+		<?php if ( $settings ) : ?>
 			<button type="button" class="widget-cog" aria-expanded="false" aria-controls="settings-<?php echo esc_attr( $widget['id'] ); ?>" aria-label="<?php echo esc_attr( sprintf( /* translators: %s: Widget name. */ __( 'Settings for %s', 'my-apps' ), $widget['name'] ) ); ?>" title="<?php esc_attr_e( 'Widget settings', 'my-apps' ); ?>"><span class="dashicons dashicons-admin-generic" aria-hidden="true"></span></button>
 		<?php endif; ?>
 		<button type="button" data-move="-1" aria-label="<?php echo esc_attr( sprintf( /* translators: %s: Widget name. */ __( 'Move %s earlier', 'my-apps' ), $widget['name'] ) ); ?>"><span class="dashicons dashicons-arrow-up-alt2" aria-hidden="true"></span></button>
 		<button type="button" data-move="1" aria-label="<?php echo esc_attr( sprintf( /* translators: %s: Widget name. */ __( 'Move %s later', 'my-apps' ), $widget['name'] ) ); ?>"><span class="dashicons dashicons-arrow-down-alt2" aria-hidden="true"></span></button>
 		<span class="widget-grip dashicons dashicons-move" title="<?php esc_attr_e( 'Drag to reorder', 'my-apps' ); ?>" aria-hidden="true"></span>
 	</div>
-	<?php if ( $widget['app'] ) : ?>
+	<?php if ( $settings ) : ?>
 		<div class="widget-settings" hidden id="settings-<?php echo esc_attr( $widget['id'] ); ?>">
 			<?php foreach ( $settings as $my_apps_setting_name => $my_apps_setting_value ) : ?>
 				<label class="widget-setting">
@@ -35,12 +35,6 @@ defined( 'ABSPATH' ) || exit;
 					</select>
 				</label>
 			<?php endforeach; ?>
-			<div class="widget-copy-controls">
-				<button type="button" data-widget-copy="add"><span class="dashicons dashicons-plus-alt2" aria-hidden="true"></span><?php esc_html_e( 'Add another', 'my-apps' ); ?></button>
-				<?php if ( $widget['id'] !== $widget['type'] ) : ?>
-					<button type="button" data-widget-copy="delete"><?php esc_html_e( 'Delete copy', 'my-apps' ); ?></button>
-				<?php endif; ?>
-			</div>
 		</div>
 	<?php endif; ?>
 	<div class="widget-body">

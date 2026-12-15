@@ -24,13 +24,11 @@ Apps can be plugins that register their own icon, custom links you add yourself,
 - **Plugin-provided launcher icons**: installed apps appear in My Apps when the plugin registers through `my_apps_plugins`.
 - **Mobile-friendly**: full-screen app store, three icons per row, and a My Apps link in the admin bar on the frontend.
 
-## External services
+### External services
 
 The App Store and “What can I do?” guides retrieve JSON catalogs from the [WordPress blueprints repository on GitHub](https://github.com/WordPress/blueprints): `apps.json`, `blueprints/my-wordpress/plugins.json`, and `blueprints/my-wordpress/recipes.json`. Requests are made when those features are used, including their AI abilities, and cached on your WordPress site. These requests send no account or site content; GitHub receives the requesting server’s IP address and HTTP request metadata. See [GitHub’s privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
 
 Opening app details can fetch blueprint metadata, screenshots, and repository information from GitHub and the sources listed in the catalog. In WordPress Playground, choosing Install runs the selected blueprint and downloads its specified resources. Custom blueprints and catalog sources use the URLs you provide.
-
-## Developer documentation
 
 ### Adding an app from a plugin
 
@@ -69,92 +67,17 @@ My Apps works out which plugin registered an app by tracing the filter callback 
 
 ### Home screen widgets
 
-Choose **Edit → Widgets** to turn on cards. Widgets start off. Click the × on a card in Edit mode to hide it. You can bring it back from the same menu. Hiding an app hides its widgets and keeps your choices.
+Open **Edit → Widgets** and click **Add** beside a widget. Click **Add** again for another copy. For example, set one cookbook card to **Random recipe** and the other to **Today’s planned meal**. The number beside Add shows how many are on the launcher. The shared Upcoming widget appears only once.
 
-In Edit mode, use the color swatch to change a card’s tint and the undo button to restore the app’s icon background. Click the app icon to hide it or click its faded version to restore it. The cog beside the color controls expands any settings the app provides. Drag the move handle or use the arrows to reorder cards. My Apps saves your choices and order per user on the current site.
+In Edit mode, click × to remove a card. Adding that widget again restores the removed card’s settings. Hiding an app hides its widgets and keeps your choices. Widgets start off.
 
-To use the same app widget twice, open its cog in Edit mode and choose **Add another**. The new card starts with the same settings, color and icon visibility. Its settings open immediately so you can change them. For example, set one cookbook card to **Random recipe** and the other to **Today’s planned meal**. The × hides a card and keeps its settings. **Delete copy** in the cog permanently removes a copy. The shared Upcoming widget appears only once.
+Each card has its own settings, color, icon visibility and position. Use the color swatch to change the tint and the undo button to restore the app’s icon background. Click the app icon to hide it or click its faded version to restore it. The cog expands any settings the app provides. Drag the move handle or use the arrows to reorder cards. My Apps saves your choices and order per user on the current site.
 
 Under **Edit → Widgets → Placement**, choose **Above icons** or **Below icons**. Grid also offers **Beside icons** when two independent columns fit and **Outer edges** when there’s space to move them farther apart. When side columns no longer fit, the cards move below the icons until space opens up again. This browser remembers placement separately for Flow, Grid and Search.
 
 Enable **Fade widgets until hover** to dim inactive cards on devices with a mouse. Keyboard focus also restores their opacity. This setting applies to all layouts in this browser.
 
-An app can register multiple widgets with `my_apps_widgets`. Use a unique lowercase ID and the same app slug as in `my_apps_plugins`. For image icons without a declared background, the widget can supply an optional `icon_background` color or gradient. Check access during registration and only return content the current user can read.
-
-    add_filter( 'my_apps_widgets', function ( $widgets ) {
-        if ( current_user_can( 'read' ) ) {
-            $widgets['reading-list-recent'] = array(
-                'app'      => 'reading-list',
-                'name'     => __( 'Recently saved', 'reading-list' ),
-                'layout'   => 'list',
-                'callback' => 'reading_list_recent_widget',
-            );
-        }
-        return $widgets;
-    } );
-
-    function reading_list_recent_widget() {
-        $items = array();
-        foreach ( reading_list_for_user( get_current_user_id(), 3 ) as $entry ) {
-            $items[] = array( 'title' => $entry->title, 'url' => $entry->url );
-        }
-        return array( 'items' => $items );
-    }
-
-My Apps calls the callback when the user enables the widget and on subsequent launcher loads. Return an empty array when there is nothing to show. The renderer escapes plain text and URLs and supports three layouts.
-
-- `feature` takes a `title` and `url`, with optional `text`, `image` URL and linked `items`.
-- `list` shows up to three `items`, each with a `title` and `url`.
-- `conversation` takes a `title`, `url`, `question` and `answer` for a conversation preview.
-
-### Widget settings and actions
-
-Add optional `settings` and `actions` to a widget definition. My Apps saves each user's choices on this site and passes them to the widget callback as an associative array. Each setting is a select field with a label, option keys and a default. Removed choices fall back to the default.
-
-    $widgets['reading-list-recent']['settings'] = array(
-        'scope' => array(
-            'label'   => 'Show',
-            'default' => 'unread',
-            'options' => array( 'unread' => 'Unread', 'all' => 'All articles' ),
-        ),
-    );
-    $widgets['reading-list-recent']['actions'] = array(
-        'another' => array(
-            'label'    => 'Another article',
-            'icon'     => 'dashicons-randomize',
-            'callback' => 'reading_list_another_article',
-        ),
-        'add' => array(
-            'label' => 'Add article',
-            'icon'  => 'dashicons-plus-alt2',
-            'url'   => home_url( '/reading-list/new' ),
-        ),
-    );
-
-Actions appear as icons beside the heading. The label supplies the tooltip and accessible name. Choose one target per action.
-
-- A `url` opens an app page.
-- A `callback` receives the saved settings and the previous card’s optional `current` value as a string. Treat it as untrusted input. Return fresh widget data including a new `current` identifier, or a `WP_Error` with a user-facing message to keep the current card.
-- An `ability` names a registered WordPress ability. The app supplies any `input` in the server-side definition. My Apps executes the ability as the current user, then calls the regular widget callback.
-
-Actions and setting changes refresh only the widget body over AJAX. Check permissions in callbacks. For an empty result, interactive widgets retain their controls and show a placeholder.
-
-### Contributing to Upcoming
-
-**Upcoming** appears first in the picker and when first enabled. You can move it like any other card. It combines the next three entries from visible apps. Register a filter named `my_apps_upcoming_{app-slug}` using your launcher slug. An app can contribute without registering its own widget. My Apps calls the filter only when Upcoming is enabled.
-
-    add_filter( 'my_apps_upcoming_reading-list', function ( $events, $now ) {
-        foreach ( reading_list_due_for_user( get_current_user_id(), $now ) as $entry ) {
-            $events[] = array(
-                'when'  => $entry->due_timestamp,
-                'title' => $entry->title,
-                'url'   => $entry->url,
-            );
-        }
-        return $events;
-    }, 10, 2 );
-
-The second argument is a `DateTimeImmutable` in the site timezone. Use an integer Unix timestamp for a specific time or a `Y-m-d` string for an all-day event. Return only items the current user can read. My Apps skips past events, keeps all-day items through the end of the day, and displays the source app next to each date.
+Apps register widgets with `my_apps_widgets` and contribute events through `my_apps_upcoming_{app-slug}`. See [Registering home screen widgets](docs/widgets.md) for examples of layouts, actions, settings and upcoming events.
 
 ### Temporarily adding an app from a blueprint
 

@@ -4220,6 +4220,7 @@
 	function updateWidgetControls() {
 		var grid = widgetArea && widgetArea.querySelector('.widget-grid');
 		if (!grid) return;
+		updateWidgetCounts(grid);
 		var cards = visibleWidgets(grid);
 		grid.classList.toggle('can-reorder', cards.length > 1);
 		cards.forEach(function(card, index) {
@@ -4360,55 +4361,72 @@
 		slot.querySelector('.widget-cog').setAttribute('aria-expanded', String(open));
 	}
 
-	function manageWidgetCopy(button) {
-		var slot = button.closest('[data-widget-id]');
-		if (slot.getAttribute('aria-busy') === 'true' || slot.querySelector('.widget-color').disabled) return;
+	function updateWidgetCounts(grid) {
+		var counts = new Map();
+		grid.querySelectorAll('[data-widget-id][data-enabled="1"]').forEach(function(slot) {
+			var type = slot.dataset.widgetType;
+			counts.set(type, (counts.get(type) || 0) + 1);
+		});
+		widgetArea.querySelectorAll('.widget-add').forEach(function(button) {
+			var count = counts.get(button.value) || 0;
+			button.previousElementSibling.textContent = count ? '×' + count : '';
+			button.disabled = button.value === 'my-apps-upcoming' && count > 0;
+		});
+	}
+
+	function addWidget(button) {
+		var grid = widgetArea.querySelector('.widget-grid');
+		var slots = Array.from(grid.children).filter(function(slot) {
+			return slot.dataset.widgetType === button.value;
+		});
+		// Restore removed cards with their preferences before creating a new copy.
+		var inactive = slots.find(function(slot) { return slot.dataset.enabled === '0'; });
+		var source = inactive || slots[slots.length - 1];
+		if (source) changeWidget(source, true, !inactive);
+	}
+
+	function changeWidget(slot, add, duplicate) {
 		var grid = slot.parentNode;
 		var picker = widgetArea.querySelector('.widget-picker');
-		var choice = document.getElementById('choice-widget-' + slot.dataset.widgetId).closest('label');
-		var remove = button.dataset.widgetCopy === 'delete';
-		if (remove && !window.confirm(__( 'Delete this copy and its settings?', 'my-apps' ))) return;
-
+		if (picker.disabled || slot.getAttribute('aria-busy') === 'true' || slot.querySelector('.widget-color:disabled')) return;
 		var form = new FormData();
-		form.append('action', 'my_apps_widget_copy');
+		form.append('action', duplicate ? 'my_apps_widget_copy' : 'my_apps_toggle_widget');
 		form.append('nonce', myAppsConfig.nonce);
 		form.append('widget', slot.dataset.widgetId);
-		form.append('operation', button.dataset.widgetCopy);
+		if (duplicate) form.append('operation', 'add');
+		else form.append('enabled', add ? '1' : '0');
 		picker.disabled = true;
 		grid.inert = true;
-		var focus = button;
+		var focus;
 		fetch(myAppsConfig.ajaxUrl, { method: 'POST', body: form })
 			.then(function(response) { return response.json(); })
 			.then(function(result) {
 				if (!result.success) throw new Error();
-				if (remove) {
-					if (widgetSizes) widgetSizes.unobserve(slot);
-					choice.remove();
-					slot.remove();
-					focus = document.querySelector('.widgets-btn');
-					return;
+				if (duplicate) {
+					// Keep other cards (including shuffled recipes) untouched.
+					var copy = slot.cloneNode(false);
+					copy.id = 'widget-' + result.data.id;
+					copy.dataset.widgetId = result.data.id;
+					copy.dataset.color = result.data.color;
+					copy.style.setProperty('--widget-tint', copy.dataset.color || copy.dataset.background);
+					copy.innerHTML = result.data.html;
+					slot.after(copy);
+					if (widgetSizes) widgetSizes.observe(copy);
+					slot = copy;
+				} else {
+					slot.innerHTML = result.data;
+					slot.dataset.enabled = add ? '1' : '0';
+					if (add) {
+						if (slot.dataset.widgetId === 'my-apps-upcoming') grid.prepend(slot);
+						else grid.appendChild(slot);
+					}
 				}
-
-				// Insert only the new instance so shuffled cards keep their current item.
-				var data = result.data;
-				var copy = slot.cloneNode(false);
-				copy.id = 'widget-' + data.id;
-				copy.dataset.widgetId = data.id;
-				copy.dataset.color = data.color;
-				copy.style.setProperty('--widget-tint', data.color || copy.dataset.background);
-				copy.innerHTML = data.html;
-				slot.after(copy);
-				if (widgetSizes) widgetSizes.observe(copy);
-				var label = choice.cloneNode(true);
-				var checkbox = label.querySelector('input');
-				checkbox.id = 'choice-widget-' + data.id;
-				checkbox.value = data.id;
-				checkbox.checked = true;
-				label.querySelector('span').textContent = data.name;
-				choice.after(label);
-				setWidgetSettingsOpen(slot, false);
-				if (isEditMode) setWidgetSettingsOpen(copy, true);
-				focus = copy.querySelector('[data-setting]') || copy.querySelector('.widget-cog');
+				if (add && !slot.querySelector('article')) showToast(picker.dataset.empty);
+				if (add && isEditMode && slot.dataset.widgetId !== slot.dataset.widgetType && slot.querySelector('.widget-cog')) {
+					document.getElementById('widget-popup').hidePopover();
+					setWidgetSettingsOpen(slot, true);
+					focus = slot.querySelector('[data-setting]');
+				}
 			})
 			.catch(function() {
 				showToast(picker.dataset.error, { type: 'error' });
@@ -4417,7 +4435,7 @@
 				grid.inert = false;
 				picker.disabled = false;
 				updateWidgetControls();
-				if (isEditMode && document.activeElement === document.body) focus.focus();
+				if (focus && isEditMode) focus.focus();
 			});
 	}
 
@@ -4458,14 +4476,7 @@
 		grid.addEventListener('click', function(event) {
 			var hide = event.target.closest('.hide-btn');
 			if (hide && isEditMode) {
-				var id = hide.closest('[data-widget-id]').dataset.widgetId;
-				var choice = document.getElementById('choice-widget-' + id);
-				if (choice && choice.checked) choice.click();
-				return;
-			}
-			var copy = event.target.closest('[data-widget-copy]');
-			if (copy && isEditMode) {
-				manageWidgetCopy(copy);
+				changeWidget(hide.closest('[data-widget-id]'), false, false);
 				return;
 			}
 			var cog = event.target.closest('.widget-cog');
@@ -5053,34 +5064,10 @@
 					applyWidgetDisplay();
 					return;
 				}
-				var picker = input.closest('.widget-picker');
-				if (!picker) return;
-				var slot = document.getElementById('widget-' + input.value);
-				var grid = slot.parentNode;
-				grid.inert = true;
-				var form = new FormData();
-				form.append('action', 'my_apps_toggle_widget');
-				form.append('nonce', myAppsConfig.nonce);
-				form.append('widget', input.value);
-				form.append('enabled', input.checked ? '1' : '0');
-				picker.disabled = true;
-				fetch(myAppsConfig.ajaxUrl, { method: 'POST', body: form })
-					.then(function(response) { return response.json(); })
-					.then(function(result) {
-						if (!result.success) throw new Error();
-						slot.innerHTML = result.data;
-						if (input.checked) {
-							if (input.value === 'my-apps-upcoming') grid.prepend(slot);
-							else grid.appendChild(slot);
-						}
-						updateWidgetControls();
-						if (input.checked && !result.data) showToast(picker.dataset.empty);
-					})
-					.catch(function() {
-						input.checked = !input.checked;
-						showToast(picker.dataset.error, { type: 'error' });
-					})
-					.finally(function() { picker.disabled = false; grid.inert = false; });
+			});
+			widgetArea.addEventListener('click', function(event) {
+				var button = event.target.closest('.widget-add');
+				if (button && isEditMode) addWidget(button);
 			});
 		}
 

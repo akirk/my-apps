@@ -3333,6 +3333,12 @@
 	}
 
 	function updateSettingsControls() {
+		document.querySelectorAll('[data-display-toggle]').forEach(function(button) {
+			var enabled = displaySettings[button.dataset.displayToggle] === '1';
+			button.classList.toggle('active', enabled);
+			button.setAttribute('aria-checked', String(enabled));
+			button.querySelector('.settings-switch-label').textContent = enabled ? __( 'On', 'my-apps' ) : __( 'Off', 'my-apps' );
+		});
 		updateGreetingToggleLabel();
 		updateRootRedirectToggleLabel();
 		updateAutoUpdateToggleLabel();
@@ -4163,7 +4169,7 @@
 	}
 
 	function positionWidgets() {
-		if (!container || !widgetArea) return;
+		if (!container || !widgetArea || pageViewport) return;
 		var placement = widgetArea.querySelector('#widget-placement');
 		if (!placement) return;
 		var content = container.parentElement;
@@ -4180,7 +4186,11 @@
 		}
 
 		// A temporary fallback on resize must not overwrite the saved placement.
+		var mobile = window.matchMedia('(max-width: 600px)').matches;
 		var saved = displaySettings[widgetPlacementKey()];
+		if (mobile && displaySettings.mobile_widgets_first !== undefined) {
+			saved = displaySettings.mobile_widgets_first === '1' ? 'above' : 'below';
+		}
 		var value = 'below';
 		if (saved === 'above') value = 'above';
 		else if (fits && saved !== 'below') value = hasEdges && saved === 'edges' ? 'edges' : 'icons';
@@ -5184,6 +5194,15 @@
 					return;
 				}
 
+				var toggle = e.target.closest('[data-display-toggle]');
+				if (toggle) {
+					var key = toggle.dataset.displayToggle;
+					saveDisplay(key, displaySettings[key] === '1' ? '0' : '1');
+					appPage = 0;
+					updateSettingsControls();
+					updateLauncherView();
+					return;
+				}
 				var item = e.target.closest('[data-action]');
 				if (!item || !settingsModal.contains(item)) return;
 
@@ -6769,7 +6788,7 @@
 		});
 	}
 
-	var DISPLAY_KEYS = ['layout', 'icon_size', 'spacing', 'grid_columns', 'widget_placement', 'widget_flow_placement', 'widget_search_placement', 'widget_fade'];
+	var DISPLAY_KEYS = ['layout', 'icon_size', 'spacing', 'grid_columns', 'widget_placement', 'widget_flow_placement', 'widget_search_placement', 'widget_fade', 'mobile_widgets_first', 'pagination'];
 
 	function loadDisplaySettings() {
 		var out = {};
@@ -6817,6 +6836,7 @@
 	function applyGridColumns(cols) {
 		if (!container) return;
 		container.style.setProperty('--grid-columns', cols);
+		schedulePageResize();
 		positionWidgets();
 	}
 
@@ -6841,12 +6861,14 @@
 	function applyAppSize(size) {
 		if (!container) return;
 		container.style.setProperty('--app-size', size + 'px');
+		schedulePageResize();
 		positionWidgets();
 	}
 
 	function applySpacing(gap) {
 		if (!container) return;
 		container.style.setProperty('--app-gap', gap + 'px');
+		schedulePageResize();
 		positionWidgets();
 	}
 
@@ -6995,6 +7017,10 @@
 		if (next < 0) next = searchMatches.length - 1;
 		if (next >= searchMatches.length) next = 0;
 		searchSelection = next;
+		if (pageViewport) {
+			var section = searchMatches[next].closest('.launcher-app-page');
+			if (section) showLauncherPage(pageSections.indexOf(section), true);
+		}
 		updateSearchSelection();
 		if (searchMatches[searchSelection].scrollIntoView) {
 			searchMatches[searchSelection].scrollIntoView({ block: 'nearest' });
@@ -7027,8 +7053,176 @@
 		launcherSearchEmpty.hidden = '' === launcherSearchEmpty.textContent;
 	}
 
+	var appPage = 0;
+	var appPageSignature = '';
+	var appPagination;
+	var pageViewport;
+	var pageTrack;
+	var pageSections = [];
+	var widgetHome;
+
+	function restoreLauncherPages() {
+		if (!pageViewport) return;
+		// Restore direct children before editing, sorting, or rebuilding the view.
+		if (widgetHome && widgetArea) widgetHome.after(widgetArea);
+		Array.from(container.querySelectorAll('.launcher-app-page')).forEach(function(page) {
+			while (page.firstChild) container.insertBefore(page.firstChild, page);
+			page.remove();
+		});
+		pageViewport.before(container);
+		pageViewport.remove();
+		pageViewport = null;
+		pageSections = [];
+		container.classList.remove('paged-apps');
+		if (appPagination) appPagination.hidden = true;
+	}
+
+	var pageResizeFrame;
+	function schedulePageResize() {
+		if (!pageViewport || pageResizeFrame) return;
+		pageResizeFrame = requestAnimationFrame(function() {
+			pageResizeFrame = null;
+			if (pageViewport) updateAppPagination();
+		});
+	}
+	window.addEventListener('resize', schedulePageResize);
+	if (window.visualViewport) window.visualViewport.addEventListener('resize', schedulePageResize);
+	if (window.ResizeObserver) {
+		var pageLayoutObserver = new ResizeObserver(schedulePageResize);
+		['.launcher-toolbar', '#greeting', '#launcher-search'].forEach(function(selector) {
+			var element = document.querySelector(selector);
+			if (element) pageLayoutObserver.observe(element);
+		});
+	}
+	if (document.fonts) document.fonts.ready.then(schedulePageResize);
+
+	function showLauncherPage(index, smooth) {
+		if (!pageViewport) return;
+		appPage = Math.max(0, Math.min(index, pageSections.length - 1));
+		pageViewport.scrollTo({ left: appPage * pageViewport.clientWidth, behavior: smooth ? 'smooth' : 'instant' });
+		updatePageDots();
+	}
+
+	function updatePageDots() {
+		if (!appPagination) return;
+		Array.from(appPagination.children).forEach(function(dot, index) {
+			dot.setAttribute('aria-current', index === appPage ? 'page' : 'false');
+		});
+	}
+
+	function updateAppPagination() {
+		if (displaySettings.pagination !== '1' || isEditMode || container.classList.contains('searching')) {
+			restoreLauncherPages();
+			return;
+		}
+		var anchor = pageSections[appPage];
+		var anchorApp = anchor && anchor.querySelector('.app-icon');
+		var wasWidgetPage = anchor && anchor.classList.contains('launcher-widget-page');
+		restoreLauncherPages();
+		var apps = Array.from(container.querySelectorAll('.app-icon:not(.add-app-btn):not(.search-hidden)'));
+		var signature = apps.map(function(app) { return app.dataset.slug; }).join('|');
+		if (signature !== appPageSignature) appPage = 0;
+		appPageSignature = signature;
+		if (!widgetHome && widgetArea) {
+			widgetHome = document.createComment('Widget home');
+			widgetArea.before(widgetHome);
+		}
+		pageViewport = document.createElement('div');
+		pageViewport.className = 'launcher-page-viewport';
+		pageViewport.setAttribute('aria-label', __( 'Home screen pages', 'my-apps' ));
+		pageTrack = document.createElement('div');
+		pageTrack.className = 'launcher-page-track';
+		container.before(pageViewport);
+		pageViewport.append(pageTrack);
+		pageTrack.append(container);
+		container.classList.add('paged-apps');
+		var add = container.querySelector('.add-app-btn');
+		// Measure real tiles, including wrapped labels, in the paged layout.
+		var probe = document.createElement('section');
+		probe.className = 'launcher-app-page';
+		container.insertBefore(probe, add);
+		apps.forEach(function(app) { probe.append(app); });
+		var pageStyle = getComputedStyle(probe);
+		var gap = parseFloat(pageStyle.columnGap) || 0;
+		var paddingX = parseFloat(pageStyle.paddingLeft) + parseFloat(pageStyle.paddingRight);
+		var paddingY = parseFloat(pageStyle.paddingTop) + parseFloat(pageStyle.paddingBottom);
+		var tileWidth = 1;
+		var tileHeight = 1;
+		apps.forEach(function(app) {
+			tileWidth = Math.max(tileWidth, app.offsetWidth);
+			tileHeight = Math.max(tileHeight, app.offsetHeight);
+		});
+		var viewport = window.visualViewport;
+		var bottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
+		var bodyStyle = getComputedStyle(document.body);
+		// Reserve the dots (32px plus margins) and the body's bottom padding.
+		var height = Math.max(1, Math.floor(bottom - pageViewport.getBoundingClientRect().top - 56 - parseFloat(bodyStyle.paddingBottom)));
+		pageViewport.style.height = height + 'px';
+		var columns = Math.max(1, Math.floor((pageViewport.clientWidth - paddingX + gap) / (tileWidth + gap)));
+		if (container.classList.contains('layout-grid')) columns = Math.min(columns, Number(displaySettings.grid_columns) || 6);
+		var rows = Math.max(1, Math.floor((height - paddingY + gap) / (tileHeight + gap)));
+		var capacity = columns * rows;
+		container.style.setProperty('--page-columns', columns);
+		container.style.setProperty('--page-row-height', tileHeight + 'px');
+		apps.forEach(function(app) { container.insertBefore(app, probe); });
+		probe.remove();
+		for (var index = 0; index < Math.max(1, Math.ceil(apps.length / capacity)); index++) {
+			var page = document.createElement('section');
+			page.className = 'launcher-app-page';
+			page.setAttribute('aria-label', __( 'Apps page', 'my-apps' ) + ' ' + (index + 1));
+			container.insertBefore(page, add);
+			apps.slice(index * capacity, (index + 1) * capacity).forEach(function(app) { page.append(app); });
+			pageSections.push(page);
+		}
+		if (widgetArea && widgetArea.querySelector('[data-widget-id][data-enabled="1"]')) {
+			var widgetPage = document.createElement('section');
+			widgetPage.className = 'launcher-widget-page';
+			widgetPage.setAttribute('aria-label', __( 'Widgets', 'my-apps' ));
+			widgetPage.append(widgetArea);
+			var first = window.matchMedia('(max-width: 600px)').matches && displaySettings.mobile_widgets_first === '1';
+			if (first) { pageTrack.prepend(widgetPage); pageSections.unshift(widgetPage); }
+			else { pageTrack.append(widgetPage); pageSections.push(widgetPage); }
+		}
+		if (!appPagination) {
+			appPagination = document.createElement('nav');
+			appPagination.className = 'app-pagination';
+			appPagination.setAttribute('aria-label', __( 'Home screen pages', 'my-apps' ));
+		}
+		pageViewport.after(appPagination);
+		appPagination.replaceChildren();
+		appPagination.hidden = pageSections.length < 2;
+		pageSections.forEach(function(page, index) {
+			var dot = document.createElement('button');
+			dot.type = 'button';
+			dot.setAttribute('aria-label', page.getAttribute('aria-label'));
+			dot.addEventListener('click', function() { showLauncherPage(index, true); });
+			dot.addEventListener('keydown', function(event) {
+				if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+				event.preventDefault();
+				var next = Math.max(0, Math.min(index + (event.key === 'ArrowRight' ? 1 : -1), pageSections.length - 1));
+				appPagination.children[next].focus();
+				showLauncherPage(next, true);
+			});
+			appPagination.append(dot);
+		});
+		pageViewport.addEventListener('scroll', function() {
+			if (!pageViewport || !pageViewport.clientWidth) return;
+			appPage = Math.round(pageViewport.scrollLeft / pageViewport.clientWidth);
+			updatePageDots();
+		}, { passive: true });
+		if (wasWidgetPage) {
+			var widgetIndex = pageSections.findIndex(function(page) { return page.classList.contains('launcher-widget-page'); });
+			if (widgetIndex !== -1) appPage = widgetIndex;
+		} else if (anchorApp) {
+			var anchorIndex = pageSections.indexOf(anchorApp.closest('.launcher-app-page'));
+			if (anchorIndex !== -1) appPage = anchorIndex;
+		}
+		showLauncherPage(appPage, false);
+	}
+
 	function updateLauncherView() {
 		if (!container) return;
+		restoreLauncherPages();
 
 		var apps = Array.prototype.slice.call(container.querySelectorAll('.app-icon:not(.add-app-btn)'));
 		var addButton = container.querySelector('.add-app-btn');
@@ -7057,6 +7251,7 @@
 				launcherSearchEmpty.hidden = true;
 				launcherSearchEmpty.textContent = '';
 			}
+			updateAppPagination();
 			return;
 		}
 
@@ -7111,6 +7306,7 @@
 
 		updateSearchSelection();
 		updateSearchEmptyState(query, hasPinned || showAll);
+		updateAppPagination();
 	}
 
 	function openSearchSelection(newTab) {
@@ -7245,6 +7441,8 @@
 					widget_flow_placement: displaySettings.widget_flow_placement || 'below',
 					widget_search_placement: displaySettings.widget_search_placement || 'below',
 					widget_fade: displaySettings.widget_fade || '0',
+					mobile_widgets_first: displaySettings.mobile_widgets_first || '0',
+					pagination: displaySettings.pagination || '0',
 					custom_blueprints: localStorage.getItem(CUSTOM_BLUEPRINTS_KEY) || '{}'
 				};
 				var json = JSON.stringify(exportData, null, 2);

@@ -115,6 +115,20 @@
 				"custom_blueprints": {
 					"type": "string",
 					"description": "Serialized custom-blueprints JSON stored by the exporter."
+				},
+				"mobile_widgets_first": {
+					"type": "string",
+					"enum": [
+						"0",
+						"1"
+					]
+				},
+				"pagination": {
+					"type": "string",
+					"enum": [
+						"0",
+						"1"
+					]
 				}
 			},
 			"additionalProperties": false

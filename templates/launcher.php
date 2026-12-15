@@ -215,6 +215,26 @@ $is_app_store = isset( $_GET['app-store'] ) || '' !== My_Apps::requested_app_sto
 			<div class="settings-modal-body">
 				<div class="settings-setting">
 					<div class="settings-setting-copy">
+						<h3 id="setting-mobile_widgets_first-label"><?php esc_html_e( 'Widgets first on mobile', 'my-apps' ); ?></h3>
+						<p><?php esc_html_e( 'Put widgets first on small screens, including their page when pagination is on.', 'my-apps' ); ?></p>
+					</div>
+					<button type="button" class="settings-switch" data-display-toggle="mobile_widgets_first" role="switch" aria-checked="false" aria-labelledby="setting-mobile_widgets_first-label">
+						<span class="settings-switch-track"><span class="settings-switch-thumb"></span></span>
+						<span class="settings-switch-label"><?php esc_html_e( 'Off', 'my-apps' ); ?></span>
+					</button>
+				</div>
+				<div class="settings-setting">
+					<div class="settings-setting-copy">
+						<h3 id="setting-pagination-label"><?php esc_html_e( 'Paginate apps', 'my-apps' ); ?></h3>
+						<p><?php esc_html_e( 'Swipe between app pages and a separate widgets page, with dots to choose a page. Search results and editing show all apps.', 'my-apps' ); ?></p>
+					</div>
+					<button type="button" class="settings-switch" data-display-toggle="pagination" role="switch" aria-checked="false" aria-labelledby="setting-pagination-label">
+						<span class="settings-switch-track"><span class="settings-switch-thumb"></span></span>
+						<span class="settings-switch-label"><?php esc_html_e( 'Off', 'my-apps' ); ?></span>
+					</button>
+				</div>
+				<div class="settings-setting">
+					<div class="settings-setting-copy">
 						<h3><?php esc_html_e( 'Greeting', 'my-apps' ); ?></h3>
 						<p><?php esc_html_e( 'Show a personalized greeting above your apps.', 'my-apps' ); ?></p>
 					</div>

@@ -4355,6 +4355,72 @@
 			});
 	}
 
+	function setWidgetSettingsOpen(slot, open) {
+		slot.querySelector('.widget-settings').hidden = !open;
+		slot.querySelector('.widget-cog').setAttribute('aria-expanded', String(open));
+	}
+
+	function manageWidgetCopy(button) {
+		var slot = button.closest('[data-widget-id]');
+		if (slot.getAttribute('aria-busy') === 'true' || slot.querySelector('.widget-color').disabled) return;
+		var grid = slot.parentNode;
+		var picker = widgetArea.querySelector('.widget-picker');
+		var choice = document.getElementById('choice-widget-' + slot.dataset.widgetId).closest('label');
+		var remove = button.dataset.widgetCopy === 'delete';
+		if (remove && !window.confirm(__( 'Delete this copy and its settings?', 'my-apps' ))) return;
+
+		var form = new FormData();
+		form.append('action', 'my_apps_widget_copy');
+		form.append('nonce', myAppsConfig.nonce);
+		form.append('widget', slot.dataset.widgetId);
+		form.append('operation', button.dataset.widgetCopy);
+		picker.disabled = true;
+		grid.inert = true;
+		var focus = button;
+		fetch(myAppsConfig.ajaxUrl, { method: 'POST', body: form })
+			.then(function(response) { return response.json(); })
+			.then(function(result) {
+				if (!result.success) throw new Error();
+				if (remove) {
+					if (widgetSizes) widgetSizes.unobserve(slot);
+					choice.remove();
+					slot.remove();
+					focus = document.querySelector('.widgets-btn');
+					return;
+				}
+
+				// Insert only the new instance so shuffled cards keep their current item.
+				var data = result.data;
+				var copy = slot.cloneNode(false);
+				copy.id = 'widget-' + data.id;
+				copy.dataset.widgetId = data.id;
+				copy.dataset.color = data.color;
+				copy.style.setProperty('--widget-tint', data.color || copy.dataset.background);
+				copy.innerHTML = data.html;
+				slot.after(copy);
+				if (widgetSizes) widgetSizes.observe(copy);
+				var label = choice.cloneNode(true);
+				var checkbox = label.querySelector('input');
+				checkbox.id = 'choice-widget-' + data.id;
+				checkbox.value = data.id;
+				checkbox.checked = true;
+				label.querySelector('span').textContent = data.name;
+				choice.after(label);
+				setWidgetSettingsOpen(slot, false);
+				if (isEditMode) setWidgetSettingsOpen(copy, true);
+				focus = copy.querySelector('[data-setting]') || copy.querySelector('.widget-cog');
+			})
+			.catch(function() {
+				showToast(picker.dataset.error, { type: 'error' });
+			})
+			.finally(function() {
+				grid.inert = false;
+				picker.disabled = false;
+				updateWidgetControls();
+				if (isEditMode && document.activeElement === document.body) focus.focus();
+			});
+	}
+
 	function initWidgetSorting() {
 		if (widgetSizes) widgetSizes.disconnect();
 		applyWidgetDisplay();
@@ -4397,11 +4463,14 @@
 				if (choice && choice.checked) choice.click();
 				return;
 			}
+			var copy = event.target.closest('[data-widget-copy]');
+			if (copy && isEditMode) {
+				manageWidgetCopy(copy);
+				return;
+			}
 			var cog = event.target.closest('.widget-cog');
 			if (cog && isEditMode) {
-				var settings = cog.closest('article').querySelector('.widget-settings');
-				settings.hidden = !settings.hidden;
-				cog.setAttribute('aria-expanded', String(!settings.hidden));
+				setWidgetSettingsOpen(cog.closest('article'), cog.getAttribute('aria-expanded') !== 'true');
 				return;
 			}
 			var toggle = event.target.closest('.widget-icon-toggle');
@@ -7229,8 +7298,7 @@
 		if (popup && popup.hidePopover) popup.hidePopover();
 		if (widgetArea) {
 			widgetArea.querySelectorAll('.widget-cog[aria-expanded="true"]').forEach(function(cog) {
-				cog.setAttribute('aria-expanded', 'false');
-				cog.closest('article').querySelector('.widget-settings').hidden = true;
+				setWidgetSettingsOpen(cog.closest('article'), false);
 			});
 		}
 		isEditMode = false;

@@ -4617,6 +4617,45 @@ body:not(.edit-mode) .widget-app-icon.is-hidden,
 	display: none;
 }
 
+.widget-copy-controls {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: 4px;
+	margin: 0 -6px 12px;
+}
+
+.widget-copy-controls button {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	background: transparent;
+	color: inherit;
+	border: 0;
+	border-radius: 8px;
+	padding: 8px 6px;
+	font: inherit;
+	font-size: 13px;
+	cursor: pointer;
+}
+
+.widget-copy-controls button:hover,
+.widget-copy-controls button:focus-visible {
+	background: var(--ma-hover-bg);
+}
+
+.widget-copy-controls .dashicons {
+	font-size: 16px;
+	width: 16px;
+	height: 16px;
+}
+
+.widget-grid [aria-busy="true"] .widget-copy-controls,
+.launcher-widget:has(.widget-color:disabled) .widget-copy-controls {
+	opacity: 0.5;
+	pointer-events: none;
+}
+
 .widget-settings .widget-setting {
 	display: grid;
 	gap: 5px;

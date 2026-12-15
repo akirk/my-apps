@@ -24,11 +24,13 @@ Apps can be plugins that register their own icon, custom links you add yourself,
 - **Plugin-provided launcher icons**: installed apps appear in My Apps when the plugin registers through `my_apps_plugins`.
 - **Mobile-friendly**: full-screen app store, three icons per row, and a My Apps link in the admin bar on the frontend.
 
-### External services
+## External services
 
 The App Store and “What can I do?” guides retrieve JSON catalogs from the [WordPress blueprints repository on GitHub](https://github.com/WordPress/blueprints): `apps.json`, `blueprints/my-wordpress/plugins.json`, and `blueprints/my-wordpress/recipes.json`. Requests are made when those features are used, including their AI abilities, and cached on your WordPress site. These requests send no account or site content; GitHub receives the requesting server’s IP address and HTTP request metadata. See [GitHub’s privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
 
 Opening app details can fetch blueprint metadata, screenshots, and repository information from GitHub and the sources listed in the catalog. In WordPress Playground, choosing Install runs the selected blueprint and downloads its specified resources. Custom blueprints and catalog sources use the URLs you provide.
+
+## Developer documentation
 
 ### Adding an app from a plugin
 
@@ -70,6 +72,8 @@ My Apps works out which plugin registered an app by tracing the filter callback 
 Choose **Edit → Widgets** to turn on cards. Widgets start off. Click the × on a card in Edit mode to hide it. You can bring it back from the same menu. Hiding an app hides its widgets and keeps your choices.
 
 In Edit mode, use the color swatch to change a card’s tint and the undo button to restore the app’s icon background. Click the app icon to hide it or click its faded version to restore it. The cog beside the color controls expands any settings the app provides. Drag the move handle or use the arrows to reorder cards. My Apps saves your choices and order per user on the current site.
+
+To use the same app widget twice, open its cog in Edit mode and choose **Add another**. The new card starts with the same settings, color and icon visibility. Its settings open immediately so you can change them. For example, set one cookbook card to **Random recipe** and the other to **Today’s planned meal**. The × hides a card and keeps its settings. **Delete copy** in the cog permanently removes a copy. The shared Upcoming widget appears only once.
 
 Under **Edit → Widgets → Placement**, choose **Above icons** or **Below icons**. Grid also offers **Beside icons** when two independent columns fit and **Outer edges** when there’s space to move them farther apart. When side columns no longer fit, the cards move below the icons until space opens up again. This browser remembers placement separately for Flow, Grid and Search.
 
@@ -231,7 +235,7 @@ The new plugin's own activation or upgrade routine migrates the data; My Apps do
 When the WordPress Abilities API is available, My Apps registers a `my-apps` category with App Store search, What can I do? guide discovery, and launcher customization abilities:
 
 - `my-apps/get-all` returns the full launcher state, including grouped background metadata, visible apps in display order, and app customization metadata.
-- `my-apps/get-widgets` lists available widgets with their IDs, enabled state, one-based position (zero if disabled), app background, custom color, icon visibility, available fields and saved settings. It does not load widget content.
+- `my-apps/get-widgets` lists available widgets with their IDs, enabled state, one-based position (zero if disabled), app background, custom color, icon visibility, available fields and saved settings. Each copy has a unique ID and shares the original widget’s `type`. It does not load widget content.
 - `my-apps/set-widget` changes the current user's preferences for one widget. For example, `{"id":"my-apps-upcoming","enabled":true,"position":1,"color":"#4579d2"}` shows Upcoming first in blue. Pass an empty color to restore the default. Use `{"id":"cook-recipe","show_icon":false,"settings":{"source":"planned"}}` to hide the icon and show today’s planned meal. Omitted preferences stay unchanged.
 - `my-apps/get-what-can-i-do` returns the default My Apps What can I do? guide catalog for questions like "what can I do?". It intentionally excludes browser-local custom blueprints and alternate App Store catalog sources; the backing catalog file remains `recipes.json`.
 - `my-apps/search-app-store` searches or browses the default My Apps App Store catalog, including curated installable apps and optional curated plugin recommendations. The optional `query_mode` defaults to `any` (OR across whitespace-separated terms); use `all` for AND or `phrase` for the previous literal phrase behavior. Matching uses case-insensitive substrings; Boolean operators in query text are not supported. App entries include a site-local `install_url` (`?myapps-i=<app-slug>`) for the assistant to link or navigate to; My Apps confirms installation or opens the installed app. For plugins, use `detail_url` for the installation UI. It intentionally excludes browser-local custom blueprints and alternate App Store catalog sources.

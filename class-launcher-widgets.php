@@ -12,6 +12,7 @@ defined( 'ABSPATH' ) || exit;
 /** Discover and render widgets for the signed-in user. */
 class Launcher_Widgets {
 	const OPTION = 'my_apps_widgets';
+	const COPIES = 'my_apps_widget_copies';
 	const UPCOMING = 'my-apps-upcoming';
 
 	/**
@@ -30,6 +31,7 @@ class Launcher_Widgets {
 		 * @param array $widgets Definitions with app, name, layout and callback.
 		 */
 		$widgets = apply_filters( 'my_apps_widgets', array() );
+		$copies = self::copies();
 		$available = array();
 		$available[ self::UPCOMING ] = array(
 			'app'             => '',
@@ -54,12 +56,122 @@ class Launcher_Widgets {
 			$app = $apps[ $widget['app'] ];
 			$widget['icon_background'] = $app['gradient'] ?? $app['icon_background'] ?? $widget['icon_background'] ?? '';
 			$widget['id'] = $id;
+			$widget['type'] = $id;
 			$widget['icon'] = $app;
 			$widget['settings'] = self::setting_fields( $widget['settings'] ?? array() );
 			$widget['actions'] = self::actions( $widget['actions'] ?? array() );
 			$available[ $id ] = $widget;
+			foreach ( $copies[ $id ] ?? array() as $copy_id => $number ) {
+				if ( ! isset( $widgets[ $copy_id ] ) ) {
+					$available[ $copy_id ] = self::copy_definition( $widget, $copy_id, $number );
+				}
+			}
 		}
 		return $available;
+	}
+
+	/** Keep only IDs and display numbers. Apps supply the current definitions on every request. */
+	private static function copies() {
+		$copies = get_user_option( self::COPIES );
+		return is_array( $copies ) ? $copies : array();
+	}
+
+	/**
+	 * Give the copy its own preference keys without duplicating provider registrations.
+	 *
+	 * @param array  $widget Original widget.
+	 * @param string $id     Instance ID.
+	 * @param int    $number Display number.
+	 */
+	private static function copy_definition( $widget, $id, $number ) {
+		$widget['id'] = $id;
+		/* translators: 1: Widget name, 2: Copy number. */
+		$widget['name'] = sprintf( __( '%1$s (%2$d)', 'my-apps' ), $widget['name'], $number );
+		return $widget;
+	}
+
+	/** Add a copy next to its source, or permanently remove a user-created copy. */
+	public static function ajax_copy() {
+		check_ajax_referer( 'my_apps_launcher', 'nonce' );
+		$id = isset( $_POST['widget'] ) ? sanitize_key( wp_unslash( $_POST['widget'] ) ) : '';
+		$operation = isset( $_POST['operation'] ) ? sanitize_key( wp_unslash( $_POST['operation'] ) ) : '';
+		$widgets = self::available( My_Apps::get_apps() );
+		$selected = self::selected();
+		$index = array_search( $id, $selected, true );
+		if ( false === $index || empty( $widgets[ $id ]['app'] ) ) {
+			wp_send_json_error();
+		}
+
+		$user = get_current_user_id();
+		$type = $widgets[ $id ]['type'];
+		$copies = self::copies();
+		if ( 'delete' === $operation && isset( $copies[ $type ][ $id ] ) ) {
+			$previous = $copies;
+			unset( $copies[ $type ][ $id ] );
+			if ( ! $copies[ $type ] ) {
+				unset( $copies[ $type ] );
+			}
+			if ( ! update_user_option( $user, self::COPIES, $copies ) ) {
+				wp_send_json_error();
+			}
+			if ( ! update_user_option( $user, self::OPTION, array_values( array_diff( $selected, array( $id ) ) ) ) ) {
+				update_user_option( $user, self::COPIES, $previous );
+				wp_send_json_error();
+			}
+			self::clear_preferences( $id );
+			wp_send_json_success();
+		}
+		if ( 'add' !== $operation ) {
+			wp_send_json_error();
+		}
+
+		$copy_id = 'copy-' . wp_generate_uuid4();
+		$number = empty( $copies[ $type ] ) ? 2 : max( $copies[ $type ] ) + 1;
+		$copy = self::copy_definition( $widgets[ $type ], $copy_id, $number );
+		$input = array(
+			'id'        => $copy_id,
+			'settings'  => self::settings( $widgets[ $id ] ),
+			'color'     => (string) get_user_option( 'my_apps_widget_color_' . $id ),
+			'show_icon' => ! get_user_option( 'my_apps_widget_hide_icon_' . $id ),
+		);
+		if ( is_wp_error( self::update_widget( $input, array( $copy_id => $copy ) ) ) ) {
+			self::clear_preferences( $copy_id );
+			wp_send_json_error();
+		}
+		ob_start();
+		self::render( $copy );
+		$html = ob_get_clean();
+		$copies[ $type ][ $copy_id ] = $number;
+		array_splice( $selected, $index + 1, 0, array( $copy_id ) );
+		if ( '' === $html || ! update_user_option( $user, self::COPIES, $copies ) ) {
+			self::clear_preferences( $copy_id );
+			wp_send_json_error();
+		}
+		if ( ! update_user_option( $user, self::OPTION, $selected ) ) {
+			unset( $copies[ $type ][ $copy_id ] );
+			update_user_option( $user, self::COPIES, $copies );
+			self::clear_preferences( $copy_id );
+			wp_send_json_error();
+		}
+		wp_send_json_success(
+			array(
+				'id'    => $copy_id,
+				'name'  => $copy['name'],
+				'color' => $input['color'],
+				'html'  => $html,
+			)
+		);
+	}
+
+	/**
+	 * Clean up settings when a copy is discarded.
+	 *
+	 * @param string $id Copy ID.
+	 */
+	private static function clear_preferences( $id ) {
+		foreach ( array( 'settings', 'color', 'hide_icon' ) as $key ) {
+			delete_user_option( get_current_user_id(), 'my_apps_widget_' . $key . '_' . $id );
+		}
 	}
 
 	/**
@@ -176,7 +288,13 @@ class Launcher_Widgets {
 				wp_send_json_error();
 			}
 			if ( isset( $action['ability'] ) ) {
+				if ( ! function_exists( 'wp_get_ability' ) ) {
+					wp_send_json_error();
+				}
 				$ability = wp_get_ability( $action['ability'] );
+				if ( ! $ability ) {
+					wp_send_json_error();
+				}
 				$result = $ability->execute( $action['input'] ?? null );
 				if ( is_wp_error( $result ) ) {
 					wp_send_json_error();
@@ -279,6 +397,10 @@ class Launcher_Widgets {
 
 	/** Register metadata-only abilities for launcher widget preferences. */
 	public static function register_abilities() {
+		if ( ! function_exists( 'wp_register_ability' ) ) {
+			return;
+		}
+
 		$common = array(
 			'category'            => 'my-apps',
 			'permission_callback' => 'is_user_logged_in',
@@ -291,6 +413,7 @@ class Launcher_Widgets {
 							'type'       => 'object',
 							'properties' => array(
 								'id'         => array( 'type' => 'string' ),
+								'type'       => array( 'type' => 'string' ),
 								'name'       => array( 'type' => 'string' ),
 								'app'        => array( 'type' => 'string' ),
 								'enabled'    => array( 'type' => 'boolean' ),
@@ -364,6 +487,7 @@ class Launcher_Widgets {
 		foreach ( $widgets as $id => $widget ) {
 			$rows[] = array(
 				'id'         => $id,
+				'type'       => $widget['type'] ?? $id,
 				'name'       => $widget['name'],
 				'app'        => $widget['app'],
 				'enabled'    => isset( $positions[ $id ] ),

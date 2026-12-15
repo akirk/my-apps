@@ -4706,3 +4706,112 @@ body:not(.edit-mode) .widget-app-icon.is-hidden,
 	opacity: 0.6;
 	cursor: wait;
 }
+
+/* Native scrolling gives home pages touch dragging and momentum. */
+.launcher-page-viewport {
+	width: 100%;
+	min-width: 0;
+	overflow-x: auto;
+	scroll-snap-type: x mandatory;
+	scrollbar-width: none;
+	overscroll-behavior-x: contain;
+}
+
+.launcher-page-viewport::-webkit-scrollbar { display: none; }
+
+.launcher-page-track {
+	display: flex;
+	align-items: flex-start;
+	height: 100%;
+}
+
+.apps-container.paged-apps {
+	display: contents;
+}
+
+.launcher-app-page,
+.launcher-widget-page {
+	box-sizing: border-box;
+	flex: 0 0 100%;
+	min-width: 0;
+	scroll-snap-align: start;
+	scroll-snap-stop: always;
+	padding: 20px 12px;
+}
+
+.launcher-app-page {
+	display: grid;
+	grid-template-columns: repeat(var(--page-columns, 1), minmax(0, 1fr));
+	grid-auto-rows: var(--page-row-height, auto);
+	justify-items: center;
+	align-content: start;
+	gap: var(--app-gap, 16px);
+	height: 100%;
+}
+
+.launcher-widget-page {
+	height: 100%;
+	overflow-y: auto;
+	overscroll-behavior-y: contain;
+}
+
+.paged-apps > .add-app-btn { display: none; }
+
+.launcher-page-viewport #launcher-widgets,
+.launcher-page-viewport .launcher-widgets {
+	display: block;
+	order: initial;
+}
+
+.launcher-page-viewport .widget-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 340px));
+	grid-auto-rows: auto;
+	gap: 16px;
+	margin: 0;
+	justify-content: center;
+	pointer-events: auto;
+}
+
+.launcher-page-viewport .widget-grid.independent-columns > div,
+.launcher-page-viewport .widget-grid.independent-columns > [data-widget-column],
+.launcher-page-viewport .widget-grid > div {
+	grid-column: auto;
+	grid-row: auto;
+}
+
+.launcher-content:has(.launcher-page-viewport) {
+	display: block;
+}
+
+.app-pagination {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0;
+	margin: 12px auto;
+}
+
+.app-pagination[hidden] { display: none; }
+
+body.my-apps-launcher .app-pagination button {
+	border: 0;
+	background: transparent;
+	padding: 12px 8px;
+	cursor: pointer;
+	box-shadow: none;
+	border-radius: 50%;
+	color: var(--ma-launcher-fg, currentColor);
+}
+
+.app-pagination button::before {
+	content: '';
+	display: block;
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: currentColor;
+	opacity: 0.3;
+}
+
+.app-pagination button[aria-current="page"]::before { opacity: 1; }

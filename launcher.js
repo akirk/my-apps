@@ -4927,6 +4927,13 @@
 		doneBtn.addEventListener('click', exitEditMode);
 
 		if (widgetArea) {
+			var widgetHint = document.getElementById('widget-hint');
+			if (widgetHint) {
+				widgetHint.addEventListener('click', function() {
+					if (!isEditMode) enterEditMode();
+					document.querySelector('.widgets-btn').scrollIntoView({ block: 'nearest' });
+				});
+			}
 			initWidgetSorting();
 			if (window.ResizeObserver) {
 				var observer = new ResizeObserver(function() {

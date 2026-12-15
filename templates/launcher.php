@@ -193,6 +193,9 @@ $is_app_store = isset( $_GET['app-store'] ) || '' !== My_Apps::requested_app_sto
 		<button type="button" class="wallpaper-hint-button" id="wallpaper-hint-button" aria-label="<?php esc_attr_e( 'Try another wallpaper', 'my-apps' ); ?>">
 			<?php esc_html_e( 'Try another.', 'my-apps' ); ?>
 		</button>
+		<button type="button" class="wallpaper-hint-button" id="widget-hint" popovertarget="widget-popup" popovertargetaction="show">
+			<?php esc_html_e( 'Check out widgets', 'my-apps' ); ?>
+		</button>
 		<button
 			type="button"
 			class="wallpaper-hint-close"

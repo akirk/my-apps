@@ -530,6 +530,12 @@ body.my-apps-launcher .launcher-search .launcher-search-clear:hover {
 	text-shadow: var(--ma-launcher-text-shadow);
 }
 
+#widget-hint {
+	margin-inline-start: 0.6em;
+}
+
+.launcher-content:not(:has(.widget-picker input)) + .wallpaper-hint #widget-hint,
+.launcher-content:has(.widget-picker input:checked) + .wallpaper-hint #widget-hint,
 .wallpaper-hint[hidden] {
 	display: none;
 }

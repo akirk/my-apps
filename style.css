@@ -4593,7 +4593,7 @@ body:not(.edit-mode) .widget-app-icon.is-hidden,
 	grid-row-end: span var(--widget-rows, 60);
 }
 
-.has-widget-sides .independent-columns > :nth-child(even of [data-widget-id]:not([hidden]):has(article)) {
+.has-widget-sides .independent-columns > [data-widget-column="2"] {
 	grid-column: 2;
 }
 

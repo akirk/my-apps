@@ -4192,8 +4192,8 @@
 		if (sides) content.style.setProperty('--widget-centre', centre + 'px');
 	}
 
-	// Keep the alternating DOM order for sorting and mobile. Each side can
-	// pack independently by spanning enough grid tracks for the card and gap.
+	// Keep DOM order for sorting and mobile, but remember each card’s side.
+	// Each side packs independently using tracks sized for the card and gap.
 	var widgetSizes = window.ResizeObserver && new ResizeObserver(function(entries) {
 		requestAnimationFrame(function() {
 			entries.forEach(function(entry) {
@@ -4217,10 +4217,43 @@
 		});
 	}
 
+	function widgetColumns(grid) {
+		var key = 'my_apps_widget_columns_' + location.pathname;
+		var columns;
+		try { columns = JSON.parse(localStorage.getItem(key)); } catch (error) {}
+		if (!columns || typeof columns !== 'object' || Array.isArray(columns)) columns = {};
+		var counts = [0, 0];
+		var cards = visibleWidgets(grid);
+		cards.forEach(function(card) {
+			var column = columns[card.dataset.widgetId];
+			if (column === 1 || column === 2) counts[column - 1]++;
+		});
+		cards.forEach(function(card) {
+			var id = card.dataset.widgetId;
+			if (columns[id] !== 1 && columns[id] !== 2) {
+				columns[id] = counts[0] <= counts[1] ? 1 : 2;
+				counts[columns[id] - 1]++;
+			}
+			card.dataset.widgetColumn = columns[id];
+		});
+		return { key: key, columns: columns };
+	}
+
+	function rememberWidgetColumns(grid) {
+		var changed = visibleWidgets(grid).map(function(card) { return card.dataset.widgetColumn; });
+		var saved = widgetColumns(grid);
+		visibleWidgets(grid).forEach(function(card, index) {
+			if (changed[index]) card.dataset.widgetColumn = changed[index];
+			saved.columns[card.dataset.widgetId] = Number(card.dataset.widgetColumn);
+		});
+		localStorage.setItem(saved.key, JSON.stringify(saved.columns));
+	}
+
 	function updateWidgetControls() {
 		var grid = widgetArea && widgetArea.querySelector('.widget-grid');
 		if (!grid) return;
 		updateWidgetCounts(grid);
+		rememberWidgetColumns(grid);
 		var cards = visibleWidgets(grid);
 		grid.classList.toggle('can-reorder', cards.length > 1);
 		cards.forEach(function(card, index) {
@@ -4247,8 +4280,10 @@
 			.then(function(response) { return response.json(); })
 			.then(function(result) {
 				if (!result.success) throw new Error();
+				rememberWidgetColumns(grid);
 			})
 			.catch(function() {
+				widgetColumns(grid);
 				previous.forEach(function(slot) { grid.appendChild(slot); });
 				showToast(grid.dataset.error, { type: 'error' });
 			})
@@ -4459,7 +4494,14 @@
 			ghostClass: 'widget-dragging',
 			onChoose: function() { previous = Array.from(grid.children); },
 			onEnd: function(event) {
-				if (event.oldIndex !== event.newIndex) saveWidgetOrder(grid, previous);
+				var card = event.item;
+				var oldColumn = card.dataset.widgetColumn;
+				if (widgetArea.closest('.has-widget-sides') && event.originalEvent) {
+					var pointer = event.originalEvent.changedTouches ? event.originalEvent.changedTouches[0] : event.originalEvent;
+					var bounds = grid.getBoundingClientRect();
+					if (typeof pointer.clientX === 'number') card.dataset.widgetColumn = pointer.clientX < bounds.left + bounds.width / 2 ? '1' : '2';
+				}
+				if (event.oldIndex !== event.newIndex || oldColumn !== card.dataset.widgetColumn) saveWidgetOrder(grid, previous);
 			}
 		});
 		grid.addEventListener('input', function(event) {

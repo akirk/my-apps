@@ -15,6 +15,10 @@
 
 	var subscriptions = [
 		{
+			criteria: { ability: 'my-apps/set-widget', success: true },
+			callback: reloadAppsFromToolCall
+		},
+		{
 			criteria: { ability: 'my-apps/set-background', success: true },
 			callback: function(context) {
 				reloadBackgroundFromToolCall(context);

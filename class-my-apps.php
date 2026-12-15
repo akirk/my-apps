@@ -783,7 +783,7 @@ class My_Apps {
 			$domains = array();
 		}
 
-		$domains['my-apps'] = 'My Apps launcher/home screen customization, shortcut names/icons/links/visibility/order, background state/changes, built-in App Store app catalog search/browsing/install guidance, curated apps/plugins, What can I do? guides, available WordPress activities';
+		$domains['my-apps'] = 'My Apps launcher/home screen customization, launcher widget visibility/order/colors, shortcut names/icons/links/visibility/order, background state/changes, built-in App Store app catalog search/browsing/install guidance, curated apps/plugins, What can I do? guides, available WordPress activities';
 
 		return $domains;
 	}
@@ -812,6 +812,8 @@ class My_Apps {
 		if ( ! function_exists( 'wp_register_ability' ) ) {
 			return;
 		}
+
+		Launcher_Widgets::register_abilities();
 
 		wp_register_ability(
 			'my-apps/get-all',
@@ -3640,6 +3642,12 @@ class My_Apps {
 			self::update_launcher_user_option( self::HIDDEN_APPS_OPTION, $hide_plugins );
 		}
 
+		if ( in_array( 'my-apps-upcoming', Launcher_Widgets::selected(), true ) ) {
+			$widgets = Launcher_Widgets::available( self::get_apps() );
+			ob_start();
+			Launcher_Widgets::render( $widgets['my-apps-upcoming'] );
+			wp_send_json_success( array( 'upcoming' => ob_get_clean() ) );
+		}
 		wp_send_json_success();
 	}
 
@@ -3700,7 +3708,11 @@ class My_Apps {
 			wp_send_json_error( 'Not logged in' );
 		}
 
-		wp_send_json_success( self::customization_payload() );
+		$payload = self::customization_payload();
+		ob_start();
+		Launcher_Widgets::render_area( self::get_apps() );
+		$payload['widgets_html'] = ob_get_clean();
+		wp_send_json_success( $payload );
 	}
 
 	/**
@@ -4080,6 +4092,9 @@ class My_Apps {
 			if ( ! $icon_url && ! $dashicon && ! $emoji && ! $gradient ) {
 				$payload['letter_icon'] = self::letter_icon_data( $app['name'] );
 			}
+			ob_start();
+			Launcher_Widgets::render_area( $apps );
+			$payload['widgets_html'] = ob_get_clean();
 			wp_send_json_success( $payload );
 		}
 

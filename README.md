@@ -65,6 +65,20 @@ Values are limited to colour, gradient and shadow syntax; anything else is dropp
 
 My Apps works out which plugin registered an app by tracing the filter callback back to its file. An app registered through a shared library — a Composer package in some plugin's `vendor/` directory — cannot be traced that way, because the library file belongs to whichever plugin the autoloader loaded it from. For those, My Apps matches the app slug against the installed plugin slugs instead, and gives up rather than guess when the two differ. Register a `description` yourself, or name the app after its plugin directory, if an app of yours ends up without one.
 
+### Home screen widgets
+
+Open **Edit → Widgets** and click **Add** beside a widget. Click **Add** again for another copy. For example, set one cookbook card to **Random recipe** and the other to **Today’s planned meal**. The number beside Add shows how many are on the launcher. The shared Upcoming widget appears only once.
+
+In Edit mode, click × to remove a card. Adding that widget again restores the removed card’s settings. Hiding an app hides its widgets and keeps your choices. Widgets start off.
+
+Each card has its own settings, color, icon visibility and position. Use the color swatch to change the tint and the undo button to restore the app’s icon background. Click the app icon to hide it or click its faded version to restore it. The cog expands any settings the app provides. Drag the move handle or use the arrows to reorder cards. My Apps saves your choices and order per user on the current site.
+
+Under **Edit → Widgets → Placement**, choose **Above icons** or **Below icons**. Grid also offers **Beside icons** when two independent columns fit and **Outer edges** when there’s space to move them farther apart. When side columns no longer fit, the cards move below the icons until space opens up again. This browser remembers placement separately for Flow, Grid and Search.
+
+Enable **Fade widgets until hover** to dim inactive cards on devices with a mouse. Keyboard focus also restores their opacity. This setting applies to all layouts in this browser.
+
+Apps register widgets with `my_apps_widgets` and contribute events through `my_apps_upcoming_{app-slug}`. See [Registering home screen widgets](docs/widgets.md) for examples of layouts, actions, settings and upcoming events.
+
 ### Temporarily adding an app from a blueprint
 
 You can add your own app to the App Store by pasting a complete WordPress Playground `blueprint.json`. Open My Apps, choose Add, then paste the blueprint anywhere in the App Store. On mobile, focus the Search field and paste the blueprint there.
@@ -144,6 +158,8 @@ The new plugin's own activation or upgrade routine migrates the data; My Apps do
 When the WordPress Abilities API is available, My Apps registers a `my-apps` category with App Store search, What can I do? guide discovery, and launcher customization abilities:
 
 - `my-apps/get-all` returns the full launcher state, including grouped background metadata, visible apps in display order, and app customization metadata.
+- `my-apps/get-widgets` lists available widgets with their IDs, enabled state, one-based position (zero if disabled), app background, custom color, icon visibility, available fields and saved settings. Each copy has a unique ID and shares the original widget’s `type`. It does not load widget content.
+- `my-apps/set-widget` changes the current user's preferences for one widget. For example, `{"id":"my-apps-upcoming","enabled":true,"position":1,"color":"#4579d2"}` shows Upcoming first in blue. Pass an empty color to restore the default. Use `{"id":"cook-recipe","show_icon":false,"settings":{"source":"planned"}}` to hide the icon and show today’s planned meal. Omitted preferences stay unchanged.
 - `my-apps/get-what-can-i-do` returns the default My Apps What can I do? guide catalog for questions like "what can I do?". It intentionally excludes browser-local custom blueprints and alternate App Store catalog sources; the backing catalog file remains `recipes.json`.
 - `my-apps/search-app-store` searches or browses the default My Apps App Store catalog, including curated installable apps and optional curated plugin recommendations. The optional `query_mode` defaults to `any` (OR across whitespace-separated terms); use `all` for AND or `phrase` for the previous literal phrase behavior. Matching uses case-insensitive substrings; Boolean operators in query text are not supported. App entries include a site-local `install_url` (`?myapps-i=<app-slug>`) for the assistant to link or navigate to; My Apps confirms installation or opens the installed app. For plugins, use `detail_url` for the installation UI. It intentionally excludes browser-local custom blueprints and alternate App Store catalog sources.
 - `my-apps/set-background` updates the launcher background using a preset slug, an image attachment ID, a remote image URL to sideload or use directly if sideloading fails, or a safe CSS color/gradient value.

@@ -26,6 +26,7 @@
 	const hiddenPopup = document.getElementById('hidden-popup');
 	const hiddenBtn = document.querySelector('.hidden-btn');
 	const hiddenAppsList = document.getElementById('hidden-apps-list');
+	const widgetArea = document.getElementById('launcher-widgets');
 	const wallpaperHint = document.getElementById('wallpaper-hint');
 	const wallpaperHintText = document.getElementById('wallpaper-hint-text');
 	const wallpaperHintButton = document.getElementById('wallpaper-hint-button');
@@ -52,6 +53,7 @@
 	let gitPluginVersionChecks = {};
 	let myAppsSelfUpdateEntry = null;
 	let sortable = null;
+	let widgetSortable = null;
 	let bgMediaFrame = null;
 	let contextTarget = null;
 	let iconEditTarget = null;
@@ -4154,6 +4156,362 @@
 		});
 	}
 
+	function widgetPlacementKey() {
+		if (container.classList.contains('layout-grid')) return 'widget_placement';
+		if (container.classList.contains('layout-search')) return 'widget_search_placement';
+		return 'widget_flow_placement';
+	}
+
+	function positionWidgets() {
+		if (!container || !widgetArea) return;
+		var placement = widgetArea.querySelector('#widget-placement');
+		if (!placement) return;
+		var content = container.parentElement;
+		var centre = container.offsetWidth + 32;
+		var sideWidth = (content.clientWidth - centre) / 2;
+		var fits = container.classList.contains('layout-grid') && sideWidth >= 260;
+		// Until the columns reach their CSS maximum they already touch the edges.
+		var hasEdges = fits && sideWidth > 340;
+		var optionCount = hasEdges ? 4 : fits ? 3 : 2;
+		if (placement.length !== optionCount) {
+			placement.length = 2;
+			if (fits) placement.add(new Option(placement.dataset.icons, 'icons'));
+			if (hasEdges) placement.add(new Option(placement.dataset.edges, 'edges'));
+		}
+
+		// A temporary fallback on resize must not overwrite the saved placement.
+		var saved = displaySettings[widgetPlacementKey()];
+		var value = 'below';
+		if (saved === 'above') value = 'above';
+		else if (fits && saved !== 'below') value = hasEdges && saved === 'edges' ? 'edges' : 'icons';
+		if (placement.value !== value) placement.value = value;
+		var sides = value === 'icons' || value === 'edges';
+		content.classList.toggle('has-widget-sides', sides);
+		content.classList.toggle('has-widgets-above', value === 'above');
+		widgetArea.classList.toggle('widgets-at-edges', value === 'edges');
+		if (sides) content.style.setProperty('--widget-centre', centre + 'px');
+	}
+
+	// Keep the alternating DOM order for sorting and mobile. Each side can
+	// pack independently by spanning enough grid tracks for the card and gap.
+	var widgetSizes = window.ResizeObserver && new ResizeObserver(function(entries) {
+		requestAnimationFrame(function() {
+			entries.forEach(function(entry) {
+				var height = entry.contentRect.height;
+				if (height) entry.target.style.setProperty('--widget-rows', Math.ceil((height + 16) / 4));
+			});
+		});
+	});
+
+	function applyWidgetDisplay() {
+		positionWidgets();
+		var fade = widgetArea.querySelector('#widget-fade');
+		if (!fade) return;
+		fade.checked = displaySettings.widget_fade === '1';
+		widgetArea.classList.toggle('widgets-fade', fade.checked);
+	}
+
+	function visibleWidgets(grid) {
+		return Array.from(grid.children).filter(function(slot) {
+			return !slot.hidden && slot.querySelector('article');
+		});
+	}
+
+	function updateWidgetControls() {
+		var grid = widgetArea && widgetArea.querySelector('.widget-grid');
+		if (!grid) return;
+		updateWidgetCounts(grid);
+		var cards = visibleWidgets(grid);
+		grid.classList.toggle('can-reorder', cards.length > 1);
+		cards.forEach(function(card, index) {
+			var color = card.querySelector('.widget-color');
+			var iconColor = card.dataset.background.match(/#[0-9a-f]{6}/i);
+			color.value = card.dataset.color || (iconColor ? iconColor[0] : '#808080');
+			card.querySelector('.widget-color-reset').disabled = !card.dataset.color;
+			card.querySelector('[data-move="-1"]').disabled = index === 0;
+			card.querySelector('[data-move="1"]').disabled = index === cards.length - 1;
+		});
+	}
+
+	function saveWidgetOrder(grid, previous, button) {
+		var picker = widgetArea.querySelector('.widget-picker');
+		var form = new FormData();
+		form.append('action', 'my_apps_order_widgets');
+		form.append('nonce', myAppsConfig.nonce);
+		visibleWidgets(grid).forEach(function(slot) {
+			form.append('order[]', slot.dataset.widgetId);
+		});
+		picker.disabled = true;
+		grid.inert = true;
+		fetch(myAppsConfig.ajaxUrl, { method: 'POST', body: form })
+			.then(function(response) { return response.json(); })
+			.then(function(result) {
+				if (!result.success) throw new Error();
+			})
+			.catch(function() {
+				previous.forEach(function(slot) { grid.appendChild(slot); });
+				showToast(grid.dataset.error, { type: 'error' });
+			})
+			.finally(function() {
+				picker.disabled = false;
+				grid.inert = false;
+				updateWidgetControls();
+				if (button && isEditMode && document.activeElement === document.body) {
+					var target = button.disabled ? button.parentNode.querySelector('[data-move]:enabled') : button;
+					if (target) target.focus({ preventScroll: true });
+				}
+			});
+	}
+
+	function saveWidgetColor(slot, color) {
+		var form = new FormData();
+		form.append('action', 'my_apps_widget_color');
+		form.append('nonce', myAppsConfig.nonce);
+		form.append('widget', slot.dataset.widgetId);
+		form.append('color', color);
+		slot.style.setProperty('--widget-tint', color || slot.dataset.background);
+		slot.querySelector('.widget-color').disabled = true;
+		slot.querySelector('.widget-color-reset').disabled = true;
+		fetch(myAppsConfig.ajaxUrl, { method: 'POST', body: form })
+			.then(function(response) { return response.json(); })
+			.then(function(result) {
+				if (!result.success) throw new Error();
+				slot.dataset.color = color;
+			})
+			.catch(function() {
+				slot.style.setProperty('--widget-tint', slot.dataset.color || slot.dataset.background);
+				showToast(__( 'Could not save your widget color.', 'my-apps' ), { type: 'error' });
+			})
+			.finally(function() {
+				var input = slot.querySelector('.widget-color');
+				if (input) input.disabled = false;
+				updateWidgetControls();
+			});
+	}
+
+	function interactWithWidget(control) {
+		var slot = control.closest('[data-widget-id]');
+		if (slot.getAttribute('aria-busy') === 'true') return;
+		var setting = control.dataset.setting;
+		var icon = control.closest('.widget-app-icon');
+		function toggleIcon() {
+			var hidden = icon.classList.toggle('is-hidden');
+			control.title = hidden ? __( 'Show app icon', 'my-apps' ) : __( 'Hide app icon', 'my-apps' );
+			control.setAttribute('aria-label', control.title);
+			return !hidden;
+		}
+		var form = new FormData();
+		form.append('action', 'my_apps_widget_interact');
+		form.append('nonce', myAppsConfig.nonce);
+		form.append('widget', slot.dataset.widgetId);
+		if (icon) {
+			form.append('show_icon', toggleIcon() ? '1' : '0');
+		} else if (setting) {
+			form.append('setting', setting);
+			form.append('value', control.value);
+		} else {
+			form.append('operation', control.dataset.widgetAction);
+			form.append('current', control.closest('.widget-actions').dataset.current);
+		}
+		slot.setAttribute('aria-busy', 'true');
+		slot.querySelectorAll('.widget-icon-toggle, [data-setting], [data-widget-action]').forEach(function(el) {
+			el.disabled = true;
+		});
+		fetch(myAppsConfig.ajaxUrl, { method: 'POST', body: form })
+			.then(function(response) { return response.json(); })
+			.then(function(result) {
+				if (!result.success || (!icon && !result.data)) {
+					throw new Error(typeof result.data === 'string' ? result.data : '');
+				}
+				if (icon) return;
+				var template = document.createElement('template');
+				template.innerHTML = result.data;
+				var body = template.content.querySelector('.widget-body');
+				if (!body) throw new Error();
+				slot.querySelector('.widget-body').replaceWith(body);
+				if (setting) {
+					Array.from(control.options).forEach(function(option) {
+						option.defaultSelected = option.selected;
+					});
+					return;
+				}
+				var next = slot.querySelector('[data-widget-action="' + control.dataset.widgetAction + '"]');
+				if (next && document.activeElement === document.body) next.focus({ preventScroll: true });
+			})
+			.catch(function(error) {
+				if (icon) {
+					toggleIcon();
+				} else if (setting) {
+					Array.from(control.options).forEach(function(option) {
+						option.selected = option.defaultSelected;
+					});
+				}
+				showToast(error.message || __( 'Could not update this widget.', 'my-apps' ), { type: 'error' });
+			})
+			.finally(function() {
+				slot.removeAttribute('aria-busy');
+				slot.querySelectorAll('.widget-icon-toggle, [data-setting], [data-widget-action]').forEach(function(el) {
+					el.disabled = false;
+				});
+			});
+	}
+
+	function setWidgetSettingsOpen(slot, open) {
+		slot.querySelector('.widget-settings').hidden = !open;
+		slot.querySelector('.widget-cog').setAttribute('aria-expanded', String(open));
+	}
+
+	function updateWidgetCounts(grid) {
+		var counts = new Map();
+		grid.querySelectorAll('[data-widget-id][data-enabled="1"]').forEach(function(slot) {
+			var type = slot.dataset.widgetType;
+			counts.set(type, (counts.get(type) || 0) + 1);
+		});
+		widgetArea.querySelectorAll('.widget-add').forEach(function(button) {
+			var count = counts.get(button.value) || 0;
+			button.previousElementSibling.textContent = count ? '×' + count : '';
+			button.disabled = button.value === 'my-apps-upcoming' && count > 0;
+		});
+	}
+
+	function addWidget(button) {
+		var grid = widgetArea.querySelector('.widget-grid');
+		var slots = Array.from(grid.children).filter(function(slot) {
+			return slot.dataset.widgetType === button.value;
+		});
+		// Restore removed cards with their preferences before creating a new copy.
+		var inactive = slots.find(function(slot) { return slot.dataset.enabled === '0'; });
+		var source = inactive || slots[slots.length - 1];
+		if (source) changeWidget(source, true, !inactive);
+	}
+
+	function changeWidget(slot, add, duplicate) {
+		var grid = slot.parentNode;
+		var picker = widgetArea.querySelector('.widget-picker');
+		if (picker.disabled || slot.getAttribute('aria-busy') === 'true' || slot.querySelector('.widget-color:disabled')) return;
+		var form = new FormData();
+		form.append('action', duplicate ? 'my_apps_widget_copy' : 'my_apps_toggle_widget');
+		form.append('nonce', myAppsConfig.nonce);
+		form.append('widget', slot.dataset.widgetId);
+		if (duplicate) form.append('operation', 'add');
+		else form.append('enabled', add ? '1' : '0');
+		picker.disabled = true;
+		grid.inert = true;
+		var focus;
+		fetch(myAppsConfig.ajaxUrl, { method: 'POST', body: form })
+			.then(function(response) { return response.json(); })
+			.then(function(result) {
+				if (!result.success) throw new Error();
+				if (duplicate) {
+					// Keep other cards (including shuffled recipes) untouched.
+					var copy = slot.cloneNode(false);
+					copy.id = 'widget-' + result.data.id;
+					copy.dataset.widgetId = result.data.id;
+					copy.dataset.color = result.data.color;
+					copy.style.setProperty('--widget-tint', copy.dataset.color || copy.dataset.background);
+					copy.innerHTML = result.data.html;
+					slot.after(copy);
+					if (widgetSizes) widgetSizes.observe(copy);
+					slot = copy;
+				} else {
+					slot.innerHTML = result.data;
+					slot.dataset.enabled = add ? '1' : '0';
+					if (add) {
+						if (slot.dataset.widgetId === 'my-apps-upcoming') grid.prepend(slot);
+						else grid.appendChild(slot);
+					}
+				}
+				if (add && !slot.querySelector('article')) showToast(picker.dataset.empty);
+				if (add && isEditMode && slot.dataset.widgetId !== slot.dataset.widgetType && slot.querySelector('.widget-cog')) {
+					document.getElementById('widget-popup').hidePopover();
+					setWidgetSettingsOpen(slot, true);
+					focus = slot.querySelector('[data-setting]');
+				}
+			})
+			.catch(function() {
+				showToast(picker.dataset.error, { type: 'error' });
+			})
+			.finally(function() {
+				grid.inert = false;
+				picker.disabled = false;
+				updateWidgetControls();
+				if (focus && isEditMode) focus.focus();
+			});
+	}
+
+	function initWidgetSorting() {
+		if (widgetSizes) widgetSizes.disconnect();
+		applyWidgetDisplay();
+		if (widgetSortable) {
+			widgetSortable.destroy();
+			widgetSortable = null;
+		}
+		var grid = widgetArea.querySelector('.widget-grid');
+		if (!grid) return;
+		if (widgetSizes) {
+			grid.classList.add('independent-columns');
+			Array.from(grid.children).forEach(function(slot) { widgetSizes.observe(slot); });
+		}
+		var previous;
+		widgetSortable = new Sortable(grid, {
+			handle: '.widget-grip',
+			animation: 150,
+			ghostClass: 'widget-dragging',
+			onChoose: function() { previous = Array.from(grid.children); },
+			onEnd: function(event) {
+				if (event.oldIndex !== event.newIndex) saveWidgetOrder(grid, previous);
+			}
+		});
+		grid.addEventListener('input', function(event) {
+			if (!event.target.matches('.widget-color')) return;
+			event.target.closest('[data-widget-id]').style.setProperty('--widget-tint', event.target.value);
+		});
+		grid.addEventListener('change', function(event) {
+			if (event.target.matches('[data-setting]')) {
+				interactWithWidget(event.target);
+			} else if (event.target.matches('.widget-color')) {
+				saveWidgetColor(event.target.closest('[data-widget-id]'), event.target.value);
+			}
+		});
+		grid.addEventListener('click', function(event) {
+			var hide = event.target.closest('.hide-btn');
+			if (hide && isEditMode) {
+				changeWidget(hide.closest('[data-widget-id]'), false, false);
+				return;
+			}
+			var cog = event.target.closest('.widget-cog');
+			if (cog && isEditMode) {
+				setWidgetSettingsOpen(cog.closest('article'), cog.getAttribute('aria-expanded') !== 'true');
+				return;
+			}
+			var toggle = event.target.closest('.widget-icon-toggle');
+			if (toggle && isEditMode) {
+				interactWithWidget(toggle);
+				return;
+			}
+			var action = event.target.closest('[data-widget-action]');
+			if (action && !isEditMode) {
+				interactWithWidget(action);
+				return;
+			}
+			if (event.target.closest('.widget-color-reset')) {
+				saveWidgetColor(event.target.closest('[data-widget-id]'), '');
+				return;
+			}
+			var button = event.target.closest('[data-move]');
+			if (!button || !isEditMode) return;
+			var card = button.closest('[data-widget-id]');
+			var cards = visibleWidgets(grid);
+			var step = Number(button.dataset.move);
+			var neighbor = cards[cards.indexOf(card) + step];
+			if (!neighbor) return;
+			var before = Array.from(grid.children);
+			grid.insertBefore(card, step < 0 ? neighbor : neighbor.nextSibling);
+			saveWidgetOrder(grid, before, button);
+		});
+		updateWidgetControls();
+	}
+
 	function initDashiconPicker() {
 		var picker = document.getElementById('dashicon-picker');
 		var searchInput = document.getElementById('dashicon-search');
@@ -4680,6 +5038,39 @@
 		editBtn.addEventListener('click', enterEditMode);
 		doneBtn.addEventListener('click', exitEditMode);
 
+		if (widgetArea) {
+			var widgetHint = document.getElementById('widget-hint');
+			if (widgetHint) {
+				widgetHint.addEventListener('click', function() {
+					if (!isEditMode) enterEditMode();
+					document.querySelector('.widgets-btn').scrollIntoView({ block: 'nearest' });
+				});
+			}
+			initWidgetSorting();
+			if (window.ResizeObserver) {
+				var observer = new ResizeObserver(function() {
+					requestAnimationFrame(positionWidgets);
+				});
+				observer.observe(container);
+				observer.observe(container.parentElement);
+			} else {
+				window.addEventListener('resize', positionWidgets);
+			}
+			widgetArea.addEventListener('change', function(event) {
+				var input = event.target;
+				if (input.id === 'widget-placement' || input.id === 'widget-fade') {
+					if (input.id === 'widget-placement') saveDisplay(widgetPlacementKey(), input.value);
+					else saveDisplay('widget_fade', input.checked ? '1' : '0');
+					applyWidgetDisplay();
+					return;
+				}
+			});
+			widgetArea.addEventListener('click', function(event) {
+				var button = event.target.closest('.widget-add');
+				if (button && isEditMode) addWidget(button);
+			});
+		}
+
 		container.addEventListener('contextmenu', handleContextMenu);
 		document.addEventListener('click', hideContextMenu);
 		contextMenu.addEventListener('click', handleContextAction);
@@ -4773,6 +5164,8 @@
 
 		document.addEventListener('keydown', function(e) {
 			if (e.key === 'Escape') {
+				// Let the browser dismiss the widget popover without leaving edit mode.
+				if (widgetArea && widgetArea.querySelector('#widget-popup:popover-open')) return;
 				if (iconEditModal && iconEditModal.classList.contains('active')) {
 					closeIconEditModal();
 				} else if (feedbackModal && feedbackModal.classList.contains('active')) {
@@ -4963,6 +5356,10 @@
 					var newApp = createAppElement(app);
 					var addBtn = document.querySelector('.add-app-btn');
 					container.insertBefore(newApp, addBtn);
+					if (widgetArea && typeof app.widgets_html === 'string') {
+						widgetArea.innerHTML = app.widgets_html;
+						initWidgetSorting();
+					}
 					updateLauncherView();
 				} else if (app && app.url) {
 					rememberAppUrl(app.url);
@@ -6191,6 +6588,10 @@
 			return;
 		}
 
+		if (widgetArea && typeof data.widgets_html === 'string') {
+			widgetArea.innerHTML = data.widgets_html;
+			initWidgetSorting();
+		}
 		var apps = appsFromCustomizationPayload(data);
 		myAppsConfig.appUrls = apps.map(function(app) {
 			return normalizeAppUrl(app.url);
@@ -6326,7 +6727,7 @@
 		});
 	}
 
-	var DISPLAY_KEYS = ['layout', 'icon_size', 'spacing', 'grid_columns'];
+	var DISPLAY_KEYS = ['layout', 'icon_size', 'spacing', 'grid_columns', 'widget_placement', 'widget_flow_placement', 'widget_search_placement', 'widget_fade'];
 
 	function loadDisplaySettings() {
 		var out = {};
@@ -6374,6 +6775,7 @@
 	function applyGridColumns(cols) {
 		if (!container) return;
 		container.style.setProperty('--grid-columns', cols);
+		positionWidgets();
 	}
 
 	function updateLayoutButtons() {
@@ -6397,11 +6799,13 @@
 	function applyAppSize(size) {
 		if (!container) return;
 		container.style.setProperty('--app-size', size + 'px');
+		positionWidgets();
 	}
 
 	function applySpacing(gap) {
 		if (!container) return;
 		container.style.setProperty('--app-gap', gap + 'px');
+		positionWidgets();
 	}
 
 	// ── Search launcher ──────────────────────────────────────
@@ -6588,6 +6992,12 @@
 		var addButton = container.querySelector('.add-app-btn');
 
 		apps.forEach(updatePinState);
+		positionWidgets();
+		var visibleSlugs = new Set(apps.map(function(app) { return app.dataset.slug; }));
+		document.querySelectorAll('[data-widget-app]').forEach(function(element) {
+			element.hidden = !!element.dataset.widgetApp && !visibleSlugs.has(element.dataset.widgetApp);
+		});
+		updateWidgetControls();
 
 		if (!isSearchLayout()) {
 			container.classList.remove('searching');
@@ -6789,6 +7199,10 @@
 					icon_size: localStorage.getItem('my_apps_icon_size') || '60',
 					spacing: localStorage.getItem('my_apps_spacing') || '16',
 					grid_columns: localStorage.getItem('my_apps_grid_columns') || '6',
+					widget_placement: displaySettings.widget_placement || 'icons',
+					widget_flow_placement: displaySettings.widget_flow_placement || 'below',
+					widget_search_placement: displaySettings.widget_search_placement || 'below',
+					widget_fade: displaySettings.widget_fade || '0',
 					custom_blueprints: localStorage.getItem(CUSTOM_BLUEPRINTS_KEY) || '{}'
 				};
 				var json = JSON.stringify(exportData, null, 2);
@@ -6867,6 +7281,13 @@
 	}
 
 	function exitEditMode() {
+		var popup = document.getElementById('widget-popup');
+		if (popup && popup.hidePopover) popup.hidePopover();
+		if (widgetArea) {
+			widgetArea.querySelectorAll('.widget-cog[aria-expanded="true"]').forEach(function(cog) {
+				setWidgetSettingsOpen(cog.closest('article'), false);
+			});
+		}
 		isEditMode = false;
 		body.classList.remove('edit-mode');
 		sortable.option('disabled', true);
@@ -7506,6 +7927,14 @@
 		fetch(myAppsConfig.ajaxUrl, {
 			method: 'POST',
 			body: formData
+		}).then(function(response) { return response.json(); }).then(function(result) {
+			var slot = document.getElementById('widget-my-apps-upcoming');
+			if (slot && result.success && result.data && typeof result.data.upcoming === 'string') {
+				slot.innerHTML = result.data.upcoming;
+				updateWidgetControls();
+			}
+		}).catch(function() {
+			showToast(__( 'Could not hide the app. Reload to try again.', 'my-apps' ), { type: 'error' });
 		});
 	}
 

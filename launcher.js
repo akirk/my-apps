@@ -7079,10 +7079,10 @@
 
 	var pageResizeFrame;
 	function schedulePageResize() {
-		if (!pageViewport || pageResizeFrame) return;
+		if (pageResizeFrame || (!pageViewport && (displaySettings.pagination !== '1' || !window.matchMedia('(max-width: 600px)').matches))) return;
 		pageResizeFrame = requestAnimationFrame(function() {
 			pageResizeFrame = null;
-			if (pageViewport) updateAppPagination();
+			updateAppPagination();
 		});
 	}
 	window.addEventListener('resize', schedulePageResize);
@@ -7111,8 +7111,9 @@
 	}
 
 	function updateAppPagination() {
-		if (displaySettings.pagination !== '1' || isEditMode || container.classList.contains('searching')) {
+		if (!window.matchMedia('(max-width: 600px)').matches || displaySettings.pagination !== '1' || isEditMode || container.classList.contains('searching')) {
 			restoreLauncherPages();
+			positionWidgets();
 			return;
 		}
 		var anchor = pageSections[appPage];

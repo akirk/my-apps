@@ -10,6 +10,9 @@ namespace My_Apps;
 defined( 'ABSPATH' ) || exit;
 ?>
 <article class="launcher-widget launcher-widget-<?php echo esc_attr( $widget['layout'] ); ?>">
+	<button type="button" class="hide-btn" title="<?php esc_attr_e( 'Hide widget', 'my-apps' ); ?>" aria-label="<?php echo esc_attr( sprintf( /* translators: %s: Widget name. */ __( 'Hide %s widget', 'my-apps' ), $widget['name'] ) ); ?>">
+		<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#000" stroke="#fff" stroke-width="2"/><path d="M8 8l8 8M16 8l-8 8" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>
+	</button>
 	<div class="widget-controls">
 		<input type="color" class="widget-color" aria-label="<?php echo esc_attr( sprintf( /* translators: %s: Widget name. */ __( 'Color for %s', 'my-apps' ), $widget['name'] ) ); ?>">
 		<button type="button" class="widget-color-reset" title="<?php esc_attr_e( 'Restore app color', 'my-apps' ); ?>" aria-label="<?php esc_attr_e( 'Restore app color', 'my-apps' ); ?>"><span class="dashicons dashicons-undo" aria-hidden="true"></span></button>

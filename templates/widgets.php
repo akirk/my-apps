@@ -15,7 +15,7 @@ defined( 'ABSPATH' ) || exit;
 			<legend><?php esc_html_e( 'Widgets', 'my-apps' ); ?></legend>
 			<?php foreach ( $widgets as $widget_id => $widget ) : ?>
 				<label data-widget-app="<?php echo esc_attr( $widget['app'] ); ?>">
-					<input type="checkbox" value="<?php echo esc_attr( $widget_id ); ?>" <?php checked( in_array( $widget_id, $selected_widgets, true ) ); ?>>
+					<input type="checkbox" id="choice-widget-<?php echo esc_attr( $widget_id ); ?>" value="<?php echo esc_attr( $widget_id ); ?>" <?php checked( in_array( $widget_id, $selected_widgets, true ) ); ?>>
 					<?php echo esc_html( $widget['name'] ); ?>
 					<small><?php echo esc_html( $apps[ $widget['app'] ]['name'] ?? __( 'My Apps', 'my-apps' ) ); ?></small>
 				</label>
@@ -23,10 +23,10 @@ defined( 'ABSPATH' ) || exit;
 		</fieldset>
 		<div class="widget-display">
 			<label>
-				<?php esc_html_e( 'Grid placement', 'my-apps' ); ?>
-				<select id="widget-placement">
-					<option value="icons"><?php esc_html_e( 'Beside icons', 'my-apps' ); ?></option>
-					<option value="edges"><?php esc_html_e( 'Outer edges', 'my-apps' ); ?></option>
+				<?php esc_html_e( 'Placement', 'my-apps' ); ?>
+				<select id="widget-placement" data-icons="<?php esc_attr_e( 'Beside icons', 'my-apps' ); ?>" data-edges="<?php esc_attr_e( 'Outer edges', 'my-apps' ); ?>">
+					<option value="below"><?php esc_html_e( 'Below icons', 'my-apps' ); ?></option>
+					<option value="above"><?php esc_html_e( 'Above icons', 'my-apps' ); ?></option>
 				</select>
 			</label>
 			<label>

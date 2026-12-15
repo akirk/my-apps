@@ -4156,13 +4156,40 @@
 		});
 	}
 
+	function widgetPlacementKey() {
+		if (container.classList.contains('layout-grid')) return 'widget_placement';
+		if (container.classList.contains('layout-search')) return 'widget_search_placement';
+		return 'widget_flow_placement';
+	}
+
 	function positionWidgets() {
 		if (!container || !widgetArea) return;
+		var placement = widgetArea.querySelector('#widget-placement');
+		if (!placement) return;
 		var content = container.parentElement;
 		var centre = container.offsetWidth + 32;
-		var fits = container.classList.contains('layout-grid') && content.clientWidth >= centre + 2 * 260;
-		content.classList.toggle('has-widget-sides', fits);
-		if (fits) content.style.setProperty('--widget-centre', centre + 'px');
+		var sideWidth = (content.clientWidth - centre) / 2;
+		var fits = container.classList.contains('layout-grid') && sideWidth >= 260;
+		// Until the columns reach their CSS maximum they already touch the edges.
+		var hasEdges = fits && sideWidth > 340;
+		var optionCount = hasEdges ? 4 : fits ? 3 : 2;
+		if (placement.length !== optionCount) {
+			placement.length = 2;
+			if (fits) placement.add(new Option(placement.dataset.icons, 'icons'));
+			if (hasEdges) placement.add(new Option(placement.dataset.edges, 'edges'));
+		}
+
+		// A temporary fallback on resize must not overwrite the saved placement.
+		var saved = displaySettings[widgetPlacementKey()];
+		var value = 'below';
+		if (saved === 'above') value = 'above';
+		else if (fits && saved !== 'below') value = hasEdges && saved === 'edges' ? 'edges' : 'icons';
+		if (placement.value !== value) placement.value = value;
+		var sides = value === 'icons' || value === 'edges';
+		content.classList.toggle('has-widget-sides', sides);
+		content.classList.toggle('has-widgets-above', value === 'above');
+		widgetArea.classList.toggle('widgets-at-edges', value === 'edges');
+		if (sides) content.style.setProperty('--widget-centre', centre + 'px');
 	}
 
 	// Keep the alternating DOM order for sorting and mobile. Each side can
@@ -4177,12 +4204,10 @@
 	});
 
 	function applyWidgetDisplay() {
-		var placement = widgetArea.querySelector('#widget-placement');
+		positionWidgets();
 		var fade = widgetArea.querySelector('#widget-fade');
-		if (!placement || !fade) return;
-		placement.value = displaySettings.widget_placement === 'edges' ? 'edges' : 'icons';
+		if (!fade) return;
 		fade.checked = displaySettings.widget_fade === '1';
-		widgetArea.classList.toggle('widgets-at-edges', placement.value === 'edges');
 		widgetArea.classList.toggle('widgets-fade', fade.checked);
 	}
 
@@ -4365,6 +4390,13 @@
 			}
 		});
 		grid.addEventListener('click', function(event) {
+			var hide = event.target.closest('.hide-btn');
+			if (hide && isEditMode) {
+				var id = hide.closest('[data-widget-id]').dataset.widgetId;
+				var choice = document.getElementById('choice-widget-' + id);
+				if (choice && choice.checked) choice.click();
+				return;
+			}
 			var cog = event.target.closest('.widget-cog');
 			if (cog && isEditMode) {
 				var settings = cog.closest('article').querySelector('.widget-settings');
@@ -4947,7 +4979,7 @@
 			widgetArea.addEventListener('change', function(event) {
 				var input = event.target;
 				if (input.id === 'widget-placement' || input.id === 'widget-fade') {
-					if (input.id === 'widget-placement') saveDisplay('widget_placement', input.value);
+					if (input.id === 'widget-placement') saveDisplay(widgetPlacementKey(), input.value);
 					else saveDisplay('widget_fade', input.checked ? '1' : '0');
 					applyWidgetDisplay();
 					return;
@@ -6639,7 +6671,7 @@
 		});
 	}
 
-	var DISPLAY_KEYS = ['layout', 'icon_size', 'spacing', 'grid_columns', 'widget_placement', 'widget_fade'];
+	var DISPLAY_KEYS = ['layout', 'icon_size', 'spacing', 'grid_columns', 'widget_placement', 'widget_flow_placement', 'widget_search_placement', 'widget_fade'];
 
 	function loadDisplaySettings() {
 		var out = {};
@@ -7112,6 +7144,8 @@
 					spacing: localStorage.getItem('my_apps_spacing') || '16',
 					grid_columns: localStorage.getItem('my_apps_grid_columns') || '6',
 					widget_placement: displaySettings.widget_placement || 'icons',
+					widget_flow_placement: displaySettings.widget_flow_placement || 'below',
+					widget_search_placement: displaySettings.widget_search_placement || 'below',
 					widget_fade: displaySettings.widget_fade || '0',
 					custom_blueprints: localStorage.getItem(CUSTOM_BLUEPRINTS_KEY) || '{}'
 				};

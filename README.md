@@ -67,7 +67,13 @@ My Apps works out which plugin registered an app by tracing the filter callback 
 
 ### Home screen widgets
 
-Choose **Edit → Widgets** beside Hidden Apps and check the cards you want to show. Each widget starts with its app’s icon background as a translucent tint. Use the color swatch on a card to choose a custom tint and the undo button to restore the default. Click the app icon in Edit mode to hide it or click its faded version to restore it. The cog beside the color controls expands any settings the app provides. Drag a card by its move handle or use its arrows to change the order. In Grid mode the cards alternate between two independently stacked columns when both sides have room. In **Edit → Widgets**, choose **Beside icons** or **Outer edges**. Enable **Fade widgets until hover** to dim inactive cards on devices with a mouse. Keyboard focus also restores their opacity. These two display preferences are saved in this browser. When space is limited the cards appear below the icons and stack on narrow screens. Choices and order are saved per user on the current site. Widgets start off. Hiding an app hides its widgets and keeps your choices.
+Choose **Edit → Widgets** to turn on cards. Widgets start off. Click the × on a card in Edit mode to hide it. You can bring it back from the same menu. Hiding an app hides its widgets and keeps your choices.
+
+In Edit mode, use the color swatch to change a card’s tint and the undo button to restore the app’s icon background. Click the app icon to hide it or click its faded version to restore it. The cog beside the color controls expands any settings the app provides. Drag the move handle or use the arrows to reorder cards. My Apps saves your choices and order per user on the current site.
+
+Under **Edit → Widgets → Placement**, choose **Above icons** or **Below icons**. Grid also offers **Beside icons** when two independent columns fit and **Outer edges** when there’s space to move them farther apart. When side columns no longer fit, the cards move below the icons until space opens up again. This browser remembers placement separately for Flow, Grid and Search.
+
+Enable **Fade widgets until hover** to dim inactive cards on devices with a mouse. Keyboard focus also restores their opacity. This setting applies to all layouts in this browser.
 
 An app can register multiple widgets with `my_apps_widgets`. Use a unique lowercase ID and the same app slug as in `my_apps_plugins`. For image icons without a declared background, the widget can supply an optional `icon_background` color or gradient. Check access during registration and only return content the current user can read.
 

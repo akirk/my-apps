@@ -4517,10 +4517,19 @@ body:not(.edit-mode) .widget-app-icon.is-hidden,
 
 /* The icon grid and the two widget columns share a row. The centre stays
    transparent to clicks and drags meant for the icons. */
-.launcher-content.has-widget-sides {
+.launcher-content.has-widget-sides,
+.launcher-content.has-widgets-above {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	align-items: start;
+}
+
+.has-widgets-above #launcher-widgets {
+	order: -1;
+}
+
+.has-widgets-above .apps-container.layout-grid {
+	width: 100%;
 }
 
 .has-widget-sides .apps-container {

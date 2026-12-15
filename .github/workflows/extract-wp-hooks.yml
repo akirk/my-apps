@@ -1,0 +1,25 @@
+name: Update API documentation
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '**.php'
+      - '.extract-wp-hooks.json'
+      - '.github/workflows/extract-wp-hooks.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: extract-wp-hooks
+  cancel-in-progress: false
+
+jobs:
+  extract-wp-hooks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Extract hooks and abilities and update wiki
+        uses: akirk/extract-wp-hooks@main

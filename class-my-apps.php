@@ -4080,6 +4080,9 @@ class My_Apps {
 			if ( ! $icon_url && ! $dashicon && ! $emoji && ! $gradient ) {
 				$payload['letter_icon'] = self::letter_icon_data( $app['name'] );
 			}
+			ob_start();
+			Launcher_Widgets::render_area( $apps );
+			$payload['widgets_html'] = ob_get_clean();
 			wp_send_json_success( $payload );
 		}
 

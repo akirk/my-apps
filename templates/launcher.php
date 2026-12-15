@@ -180,6 +180,9 @@ $is_app_store = isset( $_GET['app-store'] ) || '' !== My_Apps::requested_app_sto
 		</div>
 	</div>
 	<div class="launcher-search-empty" id="launcher-search-empty" hidden></div>
+	<div id="launcher-widgets">
+		<?php Launcher_Widgets::render_area( $apps ); ?>
+	</div>
 	<div class="wallpaper-hint" id="wallpaper-hint" hidden>
 		<span id="wallpaper-hint-text"><?php esc_html_e( 'Not feeling this?', 'my-apps' ); ?></span>
 		<button type="button" class="wallpaper-hint-button" id="wallpaper-hint-button" aria-label="<?php esc_attr_e( 'Try another wallpaper', 'my-apps' ); ?>">

@@ -26,6 +26,7 @@
 	const hiddenPopup = document.getElementById('hidden-popup');
 	const hiddenBtn = document.querySelector('.hidden-btn');
 	const hiddenAppsList = document.getElementById('hidden-apps-list');
+	const widgetArea = document.getElementById('launcher-widgets');
 	const wallpaperHint = document.getElementById('wallpaper-hint');
 	const wallpaperHintText = document.getElementById('wallpaper-hint-text');
 	const wallpaperHintButton = document.getElementById('wallpaper-hint-button');
@@ -52,6 +53,7 @@
 	let gitPluginVersionChecks = {};
 	let myAppsSelfUpdateEntry = null;
 	let sortable = null;
+	let widgetSortable = null;
 	let bgMediaFrame = null;
 	let contextTarget = null;
 	let iconEditTarget = null;
@@ -4154,6 +4156,85 @@
 		});
 	}
 
+	function visibleWidgets(grid) {
+		return Array.from(grid.children).filter(function(slot) {
+			return !slot.hidden && slot.querySelector('article');
+		});
+	}
+
+	function updateWidgetControls() {
+		var grid = widgetArea && widgetArea.querySelector('.widget-grid');
+		if (!grid) return;
+		var cards = visibleWidgets(grid);
+		grid.classList.toggle('can-reorder', cards.length > 1);
+		cards.forEach(function(card, index) {
+			card.querySelector('[data-move="-1"]').disabled = index === 0;
+			card.querySelector('[data-move="1"]').disabled = index === cards.length - 1;
+		});
+	}
+
+	function saveWidgetOrder(grid, previous, button) {
+		var picker = widgetArea.querySelector('.widget-picker');
+		var form = new FormData();
+		form.append('action', 'my_apps_order_widgets');
+		form.append('nonce', myAppsConfig.nonce);
+		visibleWidgets(grid).forEach(function(slot) {
+			form.append('order[]', slot.dataset.widgetId);
+		});
+		picker.disabled = true;
+		grid.inert = true;
+		fetch(myAppsConfig.ajaxUrl, { method: 'POST', body: form })
+			.then(function(response) { return response.json(); })
+			.then(function(result) {
+				if (!result.success) throw new Error();
+			})
+			.catch(function() {
+				previous.forEach(function(slot) { grid.appendChild(slot); });
+				showToast(grid.dataset.error, { type: 'error' });
+			})
+			.finally(function() {
+				picker.disabled = false;
+				grid.inert = false;
+				updateWidgetControls();
+				if (button && isEditMode && document.activeElement === document.body) {
+					var target = button.disabled ? button.parentNode.querySelector('button:enabled') : button;
+					if (target) target.focus({ preventScroll: true });
+				}
+			});
+	}
+
+	function initWidgetSorting() {
+		if (widgetSortable) {
+			widgetSortable.destroy();
+			widgetSortable = null;
+		}
+		var grid = widgetArea.querySelector('.widget-grid');
+		if (!grid) return;
+		var previous;
+		widgetSortable = new Sortable(grid, {
+			handle: '.widget-grip',
+			animation: 150,
+			ghostClass: 'widget-dragging',
+			onChoose: function() { previous = Array.from(grid.children); },
+			onEnd: function(event) {
+				if (event.oldIndex !== event.newIndex) saveWidgetOrder(grid, previous);
+			}
+		});
+		grid.addEventListener('click', function(event) {
+			var button = event.target.closest('[data-move]');
+			if (!button || !isEditMode) return;
+			var card = button.closest('[data-widget-id]');
+			var cards = visibleWidgets(grid);
+			var step = Number(button.dataset.move);
+			var neighbor = cards[cards.indexOf(card) + step];
+			if (!neighbor) return;
+			var before = Array.from(grid.children);
+			grid.insertBefore(card, step < 0 ? neighbor : neighbor.nextSibling);
+			saveWidgetOrder(grid, before, button);
+		});
+		updateWidgetControls();
+	}
+
 	function initDashiconPicker() {
 		var picker = document.getElementById('dashicon-picker');
 		var searchInput = document.getElementById('dashicon-search');
@@ -4680,6 +4761,38 @@
 		editBtn.addEventListener('click', enterEditMode);
 		doneBtn.addEventListener('click', exitEditMode);
 
+		if (widgetArea) {
+			initWidgetSorting();
+			widgetArea.addEventListener('change', function(event) {
+				var input = event.target;
+				var picker = input.closest('.widget-picker');
+				if (!picker) return;
+				var slot = document.getElementById('widget-' + input.value);
+				var grid = slot.parentNode;
+				grid.inert = true;
+				var form = new FormData();
+				form.append('action', 'my_apps_toggle_widget');
+				form.append('nonce', myAppsConfig.nonce);
+				form.append('widget', input.value);
+				form.append('enabled', input.checked ? '1' : '0');
+				picker.disabled = true;
+				fetch(myAppsConfig.ajaxUrl, { method: 'POST', body: form })
+					.then(function(response) { return response.json(); })
+					.then(function(result) {
+						if (!result.success) throw new Error();
+						slot.innerHTML = result.data;
+						if (input.checked) grid.appendChild(slot);
+						updateWidgetControls();
+						if (input.checked && !result.data) showToast(picker.dataset.empty);
+					})
+					.catch(function() {
+						input.checked = !input.checked;
+						showToast(picker.dataset.error, { type: 'error' });
+					})
+					.finally(function() { picker.disabled = false; grid.inert = false; });
+			});
+		}
+
 		container.addEventListener('contextmenu', handleContextMenu);
 		document.addEventListener('click', hideContextMenu);
 		contextMenu.addEventListener('click', handleContextAction);
@@ -4963,6 +5076,10 @@
 					var newApp = createAppElement(app);
 					var addBtn = document.querySelector('.add-app-btn');
 					container.insertBefore(newApp, addBtn);
+					if (widgetArea && typeof app.widgets_html === 'string') {
+						widgetArea.innerHTML = app.widgets_html;
+						initWidgetSorting();
+					}
 					updateLauncherView();
 				} else if (app && app.url) {
 					rememberAppUrl(app.url);
@@ -6588,6 +6705,11 @@
 		var addButton = container.querySelector('.add-app-btn');
 
 		apps.forEach(updatePinState);
+		var visibleSlugs = new Set(apps.map(function(app) { return app.dataset.slug; }));
+		document.querySelectorAll('[data-widget-app]').forEach(function(element) {
+			element.hidden = !visibleSlugs.has(element.dataset.widgetApp);
+		});
+		updateWidgetControls();
 
 		if (!isSearchLayout()) {
 			container.classList.remove('searching');

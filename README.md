@@ -65,6 +65,38 @@ Values are limited to colour, gradient and shadow syntax; anything else is dropp
 
 My Apps works out which plugin registered an app by tracing the filter callback back to its file. An app registered through a shared library — a Composer package in some plugin's `vendor/` directory — cannot be traced that way, because the library file belongs to whichever plugin the autoloader loaded it from. For those, My Apps matches the app slug against the installed plugin slugs instead, and gives up rather than guess when the two differ. Register a `description` yourself, or name the app after its plugin directory, if an app of yours ends up without one.
 
+### Home screen widgets
+
+Choose **Edit** on the launcher and check the widgets you want beneath the icons. Drag a card by its move handle or use its arrows to change the order. The cards wrap into a single column on narrow screens. Choices and order are saved per user on the current site. Widgets start off. Hiding an app hides its widgets and keeps your choices.
+
+An app can register multiple widgets with `my_apps_widgets`. Use a unique lowercase ID and the same app slug as in `my_apps_plugins`. Check access during registration and only return content the current user can read.
+
+    add_filter( 'my_apps_widgets', function ( $widgets ) {
+        if ( current_user_can( 'read' ) ) {
+            $widgets['reading-list-recent'] = array(
+                'app'      => 'reading-list',
+                'name'     => __( 'Recently saved', 'reading-list' ),
+                'layout'   => 'list',
+                'callback' => 'reading_list_recent_widget',
+            );
+        }
+        return $widgets;
+    } );
+
+    function reading_list_recent_widget() {
+        $items = array();
+        foreach ( reading_list_for_user( get_current_user_id(), 3 ) as $entry ) {
+            $items[] = array( 'title' => $entry->title, 'url' => $entry->url );
+        }
+        return array( 'items' => $items );
+    }
+
+My Apps calls the callback when the user enables the widget and on subsequent launcher loads. Return an empty array when there is nothing to show. The renderer escapes plain text and URLs and supports three layouts.
+
+- `feature` takes a `title` and `url`, with optional `text`, `image` URL and linked `items`.
+- `list` shows up to three `items`, each with a `title` and `url`.
+- `conversation` takes a `title`, `url`, `question` and `answer` for a conversation preview.
+
 ### Temporarily adding an app from a blueprint
 
 You can add your own app to the App Store by pasting a complete WordPress Playground `blueprint.json`. Open My Apps, choose Add, then paste the blueprint anywhere in the App Store. On mobile, focus the Search field and paste the blueprint there.

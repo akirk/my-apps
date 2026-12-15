@@ -4181,6 +4181,10 @@ body.my-apps-app-store-embedded .app-store-main-header .modal-close {
 	margin-inline: auto;
 }
 
+.launcher-content:has(> .apps-container:not(.layout-grid):not(.layout-search)) .launcher-widgets {
+	max-width: 1120px;
+}
+
 .apps-container.searching ~ #launcher-widgets,
 .launcher-widgets [hidden],
 .widget-grid > div:not(:has(article)) {

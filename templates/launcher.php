@@ -225,8 +225,8 @@ $is_app_store = isset( $_GET['app-store'] ) || '' !== My_Apps::requested_app_sto
 				</div>
 				<div class="settings-setting">
 					<div class="settings-setting-copy">
-						<h3 id="setting-pagination-label"><?php esc_html_e( 'Paginate apps', 'my-apps' ); ?></h3>
-						<p><?php esc_html_e( 'Swipe between app pages and a separate widgets page, with dots to choose a page. Search results and editing show all apps.', 'my-apps' ); ?></p>
+						<h3 id="setting-pagination-label"><?php esc_html_e( 'Paginate apps on mobile', 'my-apps' ); ?></h3>
+						<p><?php esc_html_e( 'On small screens, swipe between app pages and a separate widgets page, with dots to choose a page. Search results and editing show all apps.', 'my-apps' ); ?></p>
 					</div>
 					<button type="button" class="settings-switch" data-display-toggle="pagination" role="switch" aria-checked="false" aria-labelledby="setting-pagination-label">
 						<span class="settings-switch-track"><span class="settings-switch-thumb"></span></span>

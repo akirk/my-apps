@@ -55,7 +55,11 @@ defined( 'ABSPATH' ) || exit;
 					<?php endif; ?>
 				</span>
 			</span>
-			<span class="widget-label"><?php echo esc_html( $widget['name'] ); ?></span>
+			<?php if ( ! empty( $app['url'] ) && esc_url( $app['url'] ) ) : ?>
+				<a class="widget-label" href="<?php echo esc_url( $app['url'] ); ?>"><?php echo esc_html( $widget['name'] ); ?></a>
+			<?php else : ?>
+				<span class="widget-label"><?php echo esc_html( $widget['name'] ); ?></span>
+			<?php endif; ?>
 			<?php if ( $actions ) : ?>
 				<div class="widget-actions" data-current="<?php echo esc_attr( $current ); ?>">
 					<?php foreach ( $actions as $my_apps_action_key => $my_apps_widget_action ) : ?>

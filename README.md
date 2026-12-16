@@ -5,7 +5,7 @@
 - Requires at least: 5.9
 - Tested up to: 7.2
 - License: GPL-2.0-or-later
-- Stable tag: 2.1.4
+- Stable tag: 2.2.0
 
 A WordPress app launcher.
 
@@ -191,6 +191,15 @@ When the AI Assistant plugin is available, My Apps also registers domain hints s
    ![Adding a web link](https://ps.w.org/my-apps/assets/screenshot-8.png)
 
 ## Changelog
+
+### 2.2.0
+
+- Adds optional, reorderable home screen widgets with configurable colors and layouts, including up to three widgets per row.
+- Links widget headlines to their apps.
+- Adds swipeable launcher pages on mobile with responsive icon capacity.
+- Preserves widget columns when deleting cards and hides WpApp desktop pins from the My Apps launcher.
+- Refreshes apps when clicking the launcher home icon and avoids false failure notices for automatic app updates.
+- Separates PR Playground previews from trusted main distribution builds and adds automated hooks and abilities documentation publishing.
 
 ### 2.1.4
 

@@ -4372,6 +4372,7 @@ body.my-apps-app-store-embedded .app-store-main-header .modal-close {
 }
 
 .launcher-widget a:hover strong,
+.launcher-widget a.widget-label:is(:hover, :focus-visible),
 .launcher-widget .widget-row:hover {
 	text-decoration: underline;
 }

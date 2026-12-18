@@ -11,3 +11,5 @@ img	export-ignore
 tests	export-ignore
 scripts	export-ignore
 vendor	export-ignore
+
+RELEASING.md export-ignore

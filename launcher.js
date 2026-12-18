@@ -384,15 +384,15 @@
 			.then(function(data) {
 				var head = data && data.head ? data.head : {};
 				var repo = head.repo && head.repo.full_name ? head.repo.full_name : '';
-				var ref = head.ref || '';
-				if (!isSafeGithubRepo(repo) || !isSafeGitRef(ref)) {
+				var ref = head.sha || '';
+				if (!isSafeGithubRepo(repo) || !/^[0-9a-f]{40}$/i.test(ref)) {
 					return fallback;
 				}
 				return {
 					repo: repo,
 					url: 'https://github.com/' + repo,
 					ref: ref,
-					refType: 'branch',
+					refType: 'commit',
 					label: repo + ' @ ' + ref
 				};
 			})
@@ -9929,6 +9929,30 @@
 		});
 	}
 
+	// Catalog source_url identifies the repository even when the app installs
+	// from WordPress.org. Only a sole plugin install is unambiguous.
+	function blueprintWithGithubSource(blueprint, app, ref) {
+		if (!githubReposMatch(githubRepoFromUrl(app && app.source_url), ref.baseRepo)) {
+			return blueprint;
+		}
+		var installs = (blueprint && Array.isArray(blueprint.steps) ? blueprint.steps : []).filter(function(step) {
+			return step && step.step === 'installPlugin';
+		});
+		if (installs.length !== 1) return blueprint;
+		var data = installs[0].pluginData;
+		if (!data || data.resource !== 'wordpress.org/plugins' || !data.slug) return blueprint;
+
+		var clone = JSON.parse(JSON.stringify(blueprint));
+		var step = clone.steps[blueprint.steps.indexOf(installs[0])];
+		step.options = step.options || {};
+		if (!step.options.targetFolderName) step.options.targetFolderName = data.slug;
+		step.pluginData = {
+			resource: 'git:directory',
+			url: 'https://github.com/' + ref.baseRepo
+		};
+		return clone;
+	}
+
 	function setGithubReferenceResource(step, data, target) {
 		target = githubReferenceTargetForResource(data, target);
 		step.options = step.options || {};
@@ -10015,6 +10039,8 @@
 			var source = customBlueprintActiveGithubSource(path);
 			return resolveBlueprintFromUrl(getBlueprintUrl(path))
 				.then(function(blueprint) {
+					var catalogBlueprint = source && source.catalogBlueprint ? source.catalogBlueprint : blueprint;
+					blueprint = blueprintWithGithubSource(blueprint, app, ref);
 					if (!blueprintInstallsGithubRepo(blueprint, ref.baseRepo, source)) {
 						return null;
 					}
@@ -10022,6 +10048,7 @@
 						path: path,
 						app: app,
 						blueprint: blueprint,
+						catalogBlueprint: catalogBlueprint,
 						source: source,
 						isPluginFallback: false
 					};
@@ -10137,6 +10164,7 @@
 			description: app.description || blueprintMeta.description || '',
 			author: app.author || blueprintMeta.author || '',
 			categories: customCategoryList(app.categories || blueprintMeta.categories),
+			source_url: app.source_url || '',
 			icon: app.icon || blueprintMeta.icon || '',
 			icon_background: app.icon_background || blueprintMeta.icon_background || '',
 			icon_color: app.icon_color || blueprintMeta.icon_color || '',
@@ -10165,13 +10193,69 @@
 		saveCustomBlueprint(customPath, appMeta, blueprint, overrides, {
 			versionId: githubReferenceVersionId(ref),
 			versionLabel: refLabel,
-			source: githubReferenceVersionSource(ref, target)
+			source: Object.assign(githubReferenceVersionSource(ref, target), { catalogBlueprint: match.catalogBlueprint || match.blueprint })
 		});
 		appStoreData[customPath] = customBlueprintAppMeta(getCustomBlueprintEntry(customPath), appStoreData);
 
 		buildAppStoreNav(appStoreData);
 		navigateToAppStoreCategory(isPluginFallback ? '__plugins__' : 'Custom');
 		showToast('Using "' + title + '" from ' + refLabel);
+	}
+
+	// Replace a single-plugin catalog install with the repository's complete
+	// recipe so dependencies are ready before activation. Keep catalog migrations.
+	function mergeGithubRepositoryBlueprint(catalog, repository, ref, target) {
+		var installs = (catalog.steps || []).filter(function(step) {
+			return step && step.step === 'installPlugin';
+		});
+		if (installs.length !== 1 || !blueprintInstallsGithubRepo(repository, ref.baseRepo, null)) {
+			throw new Error('Repository blueprint must install ' + ref.baseRepo + ' and the catalog must identify a single plugin.');
+		}
+		var recipe = applyGithubReferenceToBlueprint(repository, ref, target, null);
+		var clone = JSON.parse(JSON.stringify(catalog));
+		var index = catalog.steps.indexOf(installs[0]);
+		var folder = getBlueprintInstallPluginSlug(installs[0]);
+		blueprintGitResources(recipe).forEach(function(resource) {
+			if (githubReferenceResourceMatchesRepo(resource, target.repo, null) && folder) {
+				resource.step.options = resource.step.options || {};
+				resource.step.options.targetFolderName = folder;
+			}
+		});
+		clone.steps = clone.steps.reduce(function(steps, step, stepIndex) {
+			if (stepIndex === index) return steps.concat(recipe.steps);
+			var duplicate = recipe.steps.some(function(recipeStep) {
+				return JSON.stringify(step) === JSON.stringify(recipeStep);
+			});
+			if (!duplicate) steps.push(step);
+			return steps;
+		}, []);
+		return clone;
+	}
+
+	function resolveGithubOverrideBlueprint(match, ref, target) {
+		var catalog = match.catalogBlueprint || match.blueprint;
+		var prepared = blueprintWithGithubSource(catalog, match.app, ref);
+		var installs = (prepared.steps || []).filter(function(step) {
+			return step && step.step === 'installPlugin';
+		});
+		var fallback = function() {
+			return {
+				blueprint: applyGithubReferenceToBlueprint(match.blueprint, ref, target, match.source),
+				target: githubReferenceTargetForBlueprint(match.blueprint, ref, target, match.source)
+			};
+		};
+		if (installs.length !== 1) return Promise.resolve(fallback());
+		var rawRef = target.refType === 'branch' ? 'refs/heads/' + target.ref : target.ref;
+		var url = 'https://raw.githubusercontent.com/' + target.repo + '/' + rawRef + '/blueprint.json';
+		return fetch(url).then(function(response) {
+			if (response.status === 404) return null;
+			if (!response.ok) throw new Error('Could not load the repository blueprint. Try again.');
+			return response.json();
+		}).then(function(repository) {
+			if (repository === null) return fallback();
+			if (!isBlueprintLikeObject(repository) || !Array.isArray(repository.steps)) throw new Error('Invalid repository blueprint.');
+			return { blueprint: mergeGithubRepositoryBlueprint(prepared, repository, ref, target), target: target };
+		});
 	}
 
 	function importGithubReferenceText(text) {
@@ -10201,14 +10285,10 @@
 				return;
 			}
 
-			var saveTarget = githubReferenceTargetForBlueprint(match.blueprint, ref, target, match.source);
-			var blueprint = applyGithubReferenceToBlueprint(match.blueprint, ref, target, match.source);
-			if (!blueprint) {
-				showToast('No GitHub install step found for ' + ref.baseRepo);
-				return;
-			}
-
-			saveGithubReferenceBlueprint(match, ref, saveTarget, blueprint);
+			return resolveGithubOverrideBlueprint(match, ref, target).then(function(result) {
+				if (!result.blueprint) throw new Error('No GitHub install step found for ' + ref.baseRepo);
+				saveGithubReferenceBlueprint(match, ref, result.target, result.blueprint);
+			});
 		}).catch(function(error) {
 			showToast(error && error.message ? error.message : 'Could not import GitHub URL');
 		});

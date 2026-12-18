@@ -9929,6 +9929,30 @@
 		});
 	}
 
+	// Catalog source_url identifies the repository even when the app installs
+	// from WordPress.org. Only a sole plugin install is unambiguous.
+	function blueprintWithGithubSource(blueprint, app, ref) {
+		if (!githubReposMatch(githubRepoFromUrl(app && app.source_url), ref.baseRepo)) {
+			return blueprint;
+		}
+		var installs = (blueprint && Array.isArray(blueprint.steps) ? blueprint.steps : []).filter(function(step) {
+			return step && step.step === 'installPlugin';
+		});
+		if (installs.length !== 1) return blueprint;
+		var data = installs[0].pluginData;
+		if (!data || data.resource !== 'wordpress.org/plugins' || !data.slug) return blueprint;
+
+		var clone = JSON.parse(JSON.stringify(blueprint));
+		var step = clone.steps[blueprint.steps.indexOf(installs[0])];
+		step.options = step.options || {};
+		if (!step.options.targetFolderName) step.options.targetFolderName = data.slug;
+		step.pluginData = {
+			resource: 'git:directory',
+			url: 'https://github.com/' + ref.baseRepo
+		};
+		return clone;
+	}
+
 	function setGithubReferenceResource(step, data, target) {
 		target = githubReferenceTargetForResource(data, target);
 		step.options = step.options || {};
@@ -10015,6 +10039,7 @@
 			var source = customBlueprintActiveGithubSource(path);
 			return resolveBlueprintFromUrl(getBlueprintUrl(path))
 				.then(function(blueprint) {
+					blueprint = blueprintWithGithubSource(blueprint, app, ref);
 					if (!blueprintInstallsGithubRepo(blueprint, ref.baseRepo, source)) {
 						return null;
 					}
@@ -10137,6 +10162,7 @@
 			description: app.description || blueprintMeta.description || '',
 			author: app.author || blueprintMeta.author || '',
 			categories: customCategoryList(app.categories || blueprintMeta.categories),
+			source_url: app.source_url || '',
 			icon: app.icon || blueprintMeta.icon || '',
 			icon_background: app.icon_background || blueprintMeta.icon_background || '',
 			icon_color: app.icon_color || blueprintMeta.icon_color || '',

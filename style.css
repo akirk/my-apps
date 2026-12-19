@@ -4482,6 +4482,12 @@ body:not(.edit-mode) .widget-app-icon.is-hidden,
 	padding-bottom: 0;
 }
 
+.launcher-widget .widget-subtitle {
+	display: block;
+	color: var(--ma-fg-secondary);
+	margin-bottom: 4px;
+}
+
 .launcher-widget .widget-question {
 	display: block;
 	font-weight: 600;

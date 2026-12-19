@@ -668,7 +668,7 @@ class Launcher_Widgets {
 				break;
 			}
 		}
-		foreach ( array( 'title', 'url', 'image', 'text', 'question', 'answer', 'empty' ) as $field ) {
+		foreach ( array( 'title', 'subtitle', 'url', 'image', 'text', 'question', 'answer', 'empty' ) as $field ) {
 			$data[ $field ] = is_string( $data[ $field ] ?? null ) ? trim( $data[ $field ] ) : '';
 		}
 		if ( 'list' === $widget['layout'] ? ( ! $items && '' === $data['empty'] ) : ( '' === $data['title'] || ! esc_url( $data['url'] ) ) ) {

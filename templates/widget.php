@@ -82,6 +82,9 @@ defined( 'ABSPATH' ) || exit;
 					<img src="<?php echo esc_url( $data['image'] ); ?>" alt="" loading="lazy" width="96" height="96">
 				<?php endif; ?>
 				<strong><?php echo esc_html( $data['title'] ); ?></strong>
+				<?php if ( '' !== $data['subtitle'] ) : ?>
+					<span class="widget-subtitle"><?php echo esc_html( $data['subtitle'] ); ?></span>
+				<?php endif; ?>
 				<?php if ( 'conversation' === $widget['layout'] ) : ?>
 					<span class="widget-question"><?php echo esc_html( $data['question'] ); ?></span>
 					<span><?php echo esc_html( $data['answer'] ); ?></span>

@@ -76,3 +76,22 @@ Actions and setting changes refresh only the widget body over AJAX. Check permis
     }, 10, 2 );
 
 The second argument is a `DateTimeImmutable` in the site timezone. Use an integer Unix timestamp for a specific time or a `Y-m-d` string for an all-day event. Return only items the current user can read. My Apps skips past events, keeps all-day items through the end of the day, and displays the source app next to each date.
+
+## Contributing to Years ago today
+
+**Years ago today** combines published blog posts with memories from visible apps, showing up to three entries, most recent year first. Enable it in the widget picker. It works independently of the Years Ago Today plugin.
+
+Register `my_apps_years_ago_today_{app-slug}` using your launcher slug. The callback runs only when the widget is loaded, and receives a `DateTimeImmutable` in the site timezone. Return only memories the current user can read.
+
+    add_filter( 'my_apps_years_ago_today_reading-list', function ( $memories, $now ) {
+        foreach ( reading_list_anniversaries_for_user( get_current_user_id(), $now ) as $entry ) {
+            $memories[] = array(
+                'when'  => $entry->read_date,
+                'title' => $entry->title,
+                'url'   => $entry->url,
+            );
+        }
+        return $memories;
+    }, 10, 2 );
+
+Use the original `Y-m-d` date in `when`. My Apps validates the date, requires today's month and day in a previous year, and adds “X years ago” and the source app name. February 29 matches only February 29. Provider failures are isolated from other apps. Travel App contributes itinerary locations, including days within lodging stays and transport arrival locations; repeated locations within the same trip and date are combined.

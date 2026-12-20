@@ -14,6 +14,7 @@ class Launcher_Widgets {
 	const OPTION = 'my_apps_widgets';
 	const COPIES = 'my_apps_widget_copies';
 	const UPCOMING = 'my-apps-upcoming';
+	const YEARS_AGO = 'my-apps-years-ago-today';
 
 	/**
 	 * Collect definitions without loading any widget content.
@@ -44,8 +45,19 @@ class Launcher_Widgets {
 				return self::upcoming( $apps );
 			},
 		);
+		$available[ self::YEARS_AGO ] = array(
+			'app'             => '',
+			'id'              => self::YEARS_AGO,
+			'icon'            => array( 'icon_url' => My_Apps::icon_data_uri() ),
+			'icon_background' => 'linear-gradient(135deg, #fb923c, #c2410c)',
+			'name'            => __( 'Years ago today', 'my-apps' ),
+			'layout'          => 'list',
+			'callback'        => static function () use ( $apps ) {
+				return self::years_ago_today( $apps );
+			},
+		);
 		foreach ( (array) $widgets as $id => $widget ) {
-			if ( self::UPCOMING === $id || ! is_string( $id ) || '' === $id || sanitize_key( $id ) !== $id
+			if ( in_array( $id, array( self::UPCOMING, self::YEARS_AGO ), true ) || ! is_string( $id ) || '' === $id || sanitize_key( $id ) !== $id
 				|| ! is_array( $widget ) || ! isset( $widget['app'], $widget['name'], $widget['layout'], $widget['callback'] )
 				|| ! is_string( $widget['app'] ) || ! isset( $apps[ $widget['app'] ] ) || ! empty( $apps[ $widget['app'] ]['hide'] )
 				|| ! is_string( $widget['name'] ) || '' === trim( $widget['name'] )
@@ -355,6 +367,92 @@ class Launcher_Widgets {
 		return array(
 			'items' => wp_list_sort( $items, 'sort', 'ASC' ),
 			'empty' => __( 'Nothing coming up.', 'my-apps' ),
+		);
+	}
+
+	/**
+	 * Combine blog posts and app memories matching today's month and day.
+	 *
+	 * @param array $apps Current user's launcher apps.
+	 */
+	private static function years_ago_today( $apps ) {
+		$now = current_datetime();
+		$events = array();
+		$posts = get_posts(
+			array(
+				'post_type'      => 'post',
+				'post_status'    => 'publish',
+				'has_password'   => false,
+				'posts_per_page' => 3,
+				'orderby'        => 'date',
+				'order'          => 'DESC',
+				'date_query'     => array(
+					array(
+						'month' => (int) $now->format( 'm' ),
+						'day'   => (int) $now->format( 'd' ),
+					),
+					array( 'before' => $now->format( 'Y-01-01' ) ),
+				),
+			)
+		);
+		foreach ( $posts as $post ) {
+			if ( post_password_required( $post ) || ! current_user_can( 'read_post', $post->ID ) ) {
+				continue;
+			}
+			$events[] = array(
+				'when'   => substr( $post->post_date, 0, 10 ),
+				'title'  => get_the_title( $post ),
+				'url'    => get_permalink( $post ),
+				'source' => __( 'Blog', 'my-apps' ),
+			);
+		}
+		foreach ( $apps as $slug => $app ) {
+			if ( ! empty( $app['hide'] ) || ! has_filter( "my_apps_years_ago_today_{$slug}" ) ) {
+				continue;
+			}
+			try {
+				/**
+				 * Supply memories the current user can read on this date in past years.
+				 *
+				 * @param array              $memories Entries with title, url and when (Y-m-d).
+				 * @param \DateTimeImmutable $now      Current site time.
+				 */
+				$memories = apply_filters( "my_apps_years_ago_today_{$slug}", array(), $now );
+			} catch ( \Throwable $error ) {
+				continue;
+			}
+			foreach ( (array) $memories as $memory ) {
+				if ( is_array( $memory ) ) {
+					$memory['source'] = $app['name'];
+					$events[] = $memory;
+				}
+			}
+		}
+		$items = array();
+		foreach ( $events as $event ) {
+			$when = $event['when'] ?? null;
+			if ( ! is_string( $when ) || ! preg_match( '/^\d{4}-\d{2}-\d{2}$/D', $when )
+				|| substr( $when, 5 ) !== $now->format( 'm-d' ) || $when >= $now->format( 'Y-01-01' )
+				|| ! is_string( $event['title'] ?? null ) || '' === trim( $event['title'] )
+				|| ! is_string( $event['url'] ?? null ) || ! esc_url( $event['url'] ) ) {
+				continue;
+			}
+			$date = \DateTimeImmutable::createFromFormat( '!Y-m-d', $when, $now->getTimezone() );
+			if ( ! $date || $date->format( 'Y-m-d' ) !== $when ) {
+				continue;
+			}
+			$years = (int) $now->format( 'Y' ) - (int) $date->format( 'Y' );
+			$items[] = array(
+				'title' => $event['title'],
+				'url'   => $event['url'],
+				'sort'  => $when,
+				/* translators: %d: Number of years. */
+				'meta'  => sprintf( _n( '%d year ago', '%d years ago', $years, 'my-apps' ), $years ) . ' · ' . $event['source'],
+			);
+		}
+		return array(
+			'items' => wp_list_sort( $items, 'sort', 'DESC' ),
+			'empty' => __( 'No memories for today.', 'my-apps' ),
 		);
 	}
 
